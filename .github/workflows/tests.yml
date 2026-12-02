@@ -17,6 +17,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      # A file or pipe opened without an encoding uses the locale's code page (cp1252 on Windows): fail on it.
+      PYTHONWARNDEFAULTENCODING: "1"
+      PYTHONWARNINGS: error::EncodingWarning
     defaults:
       run:
         shell: bash

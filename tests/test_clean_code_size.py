@@ -24,7 +24,7 @@ DECLINED = ".keel-clean-code-declined"
 def lines_file(path, count, ending=True):
     path.parent.mkdir(parents=True, exist_ok=True)
     body = "\n".join("x" for _ in range(count))
-    path.write_text(body + ("\n" if ending and count else ""))
+    path.write_text(body + ("\n" if ending and count else ""), encoding="utf-8")
     return path
 
 
@@ -38,7 +38,7 @@ def write_budget(root, files=None, **extra):
     root.mkdir(parents=True, exist_ok=True)
     data = {"keel": 1, "defaultMax": 1000, "files": files or {}}
     data.update(extra)
-    (root / "size-budget.json").write_text(json.dumps(data))
+    (root / "size-budget.json").write_text(json.dumps(data), encoding="utf-8")
 
 
 def slug(path):
@@ -55,14 +55,14 @@ def config_dir(tmp_path):
 def decline(config_dir, root):
     marker = config_dir / "projects" / slug(root) / DECLINED
     marker.parent.mkdir(parents=True)
-    marker.write_text("2026-01-01\n")
+    marker.write_text("2026-01-01\n", encoding="utf-8")
 
 
 def run_hook(config_dir, payload, cwd=None, raw=None):
     env = dict(os.environ, CLAUDE_CONFIG_DIR=str(config_dir))
     stdin = raw if raw is not None else json.dumps(payload)
     return subprocess.run([sys.executable, str(HOOK)], input=stdin, capture_output=True, text=True, env=env,
-                          cwd=str(cwd) if cwd else None, timeout=30)
+                          cwd=str(cwd) if cwd else None, timeout=30, encoding="utf-8")
 
 
 def warning(config_dir, file_path, cwd=None):
@@ -169,7 +169,7 @@ def test_main_init_writes_baseline_only_for_files_above_default(tmp_path, monkey
     lines_file(project / "node_modules" / "p" / "i.js", 3000)
     monkeypatch.chdir(project)
     assert size_budget.main(["--init"]) == 0
-    data = json.loads((project / "size-budget.json").read_text())
+    data = json.loads((project / "size-budget.json").read_text(encoding="utf-8"))
     assert data["files"] == {"src/big.ts": 1001}
     assert data["keel"] == 1 and data["defaultMax"] == 1000
     assert "1 files above 1000" in capsys.readouterr().out
@@ -177,22 +177,22 @@ def test_main_init_writes_baseline_only_for_files_above_default(tmp_path, monkey
 
 def test_main_init_skips_gitignored_files(tmp_path, monkeypatch):
     project = git_init(tmp_path / "p")
-    (project / ".gitignore").write_text("secret/\n")
+    (project / ".gitignore").write_text("secret/\n", encoding="utf-8")
     lines_file(project / "secret" / "big.ts", 2000)
     lines_file(project / "src" / "big.ts", 1500)
     monkeypatch.chdir(project)
     assert size_budget.main(["--init"]) == 0
-    assert json.loads((project / "size-budget.json").read_text())["files"] == {"src/big.ts": 1500}
+    assert json.loads((project / "size-budget.json").read_text(encoding="utf-8"))["files"] == {"src/big.ts": 1500}
 
 
 def test_main_init_refuses_when_budget_exists(tmp_path, monkeypatch, capsys):
     project = git_init(tmp_path / "p")
     lines_file(project / "big.ts", 1500)
     original = json.dumps({"keel": 1, "files": {}})
-    (project / "size-budget.json").write_text(original)
+    (project / "size-budget.json").write_text(original, encoding="utf-8")
     monkeypatch.chdir(project)
     assert size_budget.main(["--init"]) == 1
-    assert (project / "size-budget.json").read_text() == original
+    assert (project / "size-budget.json").read_text(encoding="utf-8") == original
     assert "already exists" in capsys.readouterr().out
 
 
@@ -225,10 +225,10 @@ def test_report_without_update_writes_nothing(tmp_path, monkeypatch):
     big = lines_file(project / "big.ts", 1200)
     monkeypatch.chdir(project)
     size_budget.main(["--init"])
-    before = (project / "size-budget.json").read_text()
+    before = (project / "size-budget.json").read_text(encoding="utf-8")
     lines_file(big, 1100)
     assert size_budget.main([]) == 0
-    assert (project / "size-budget.json").read_text() == before
+    assert (project / "size-budget.json").read_text(encoding="utf-8") == before
 
 
 def test_update_writes_lowered_ceilings_and_drops_obsolete(tmp_path, monkeypatch, capsys):
@@ -241,7 +241,7 @@ def test_update_writes_lowered_ceilings_and_drops_obsolete(tmp_path, monkeypatch
     lines_file(a, 1100)
     lines_file(b, 900)
     assert size_budget.main(["--update"]) == 0
-    assert json.loads((project / "size-budget.json").read_text())["files"] == {"a.ts": 1100}
+    assert json.loads((project / "size-budget.json").read_text(encoding="utf-8"))["files"] == {"a.ts": 1100}
     out = capsys.readouterr().out
     assert "Lowered (1)" in out and "Removed (1)" in out
 
@@ -254,7 +254,7 @@ def test_update_never_raises_a_ceiling_and_still_fails(tmp_path, monkeypatch):
     lines_file(a, 1400)
     lines_file(project / "new.ts", 1100)
     assert size_budget.main(["--update"]) == 1
-    assert json.loads((project / "size-budget.json").read_text())["files"] == {"a.ts": 1200}
+    assert json.loads((project / "size-budget.json").read_text(encoding="utf-8"))["files"] == {"a.ts": 1200}
 
 
 def test_measure_without_git_walks_and_skips_dependency_dirs(tmp_path, monkeypatch):
@@ -402,13 +402,21 @@ def test_own_entries_are_relative_to_the_budget_root(tmp_path, config_dir):
     assert warning(config_dir, lines_file(project / "src" / "deep" / "src" / "big.ts", 1100)) is not None  # not an entry
 
 
-def make_worktree(tmp_path):
+def make_worktree(tmp_path, pointer=None):
+    """Git writes the pointer with forward slashes on every system, Windows included, or relative to the worktree."""
     main = git_init(tmp_path / "main")
     (main / ".git" / "worktrees" / "w").mkdir(parents=True)
     wt = tmp_path / "wt"
     wt.mkdir()
-    (wt / ".git").write_text("gitdir: {}/.git/worktrees/w\n".format(main))
+    pointer = pointer or f"{main.as_posix()}/.git/worktrees/w"
+    (wt / ".git").write_text(f"gitdir: {pointer}\n", encoding="utf-8")
     return main, wt
+
+
+def test_worktree_with_a_relative_pointer_inherits_the_decline(tmp_path, config_dir):
+    main, wt = make_worktree(tmp_path, pointer="../main/.git/worktrees/w")
+    decline(config_dir, main)
+    assert warning(config_dir, lines_file(wt / "a.ts", 1500)) is None
 
 
 def test_worktree_inherits_the_decline_of_the_main_checkout(tmp_path, config_dir):
@@ -428,7 +436,8 @@ def test_worktree_decline_keyed_by_its_own_path_does_not_count(tmp_path, config_
 def test_worktree_git_file_that_is_not_a_worktree_pointer_falls_back_to_itself(tmp_path, config_dir):
     sub = tmp_path / "sub"
     sub.mkdir()
-    (sub / ".git").write_text("gitdir: /somewhere/else/.git/modules/sub\n")  # a submodule, not a worktree
+    (sub / ".git").write_text("gitdir: /somewhere/else/.git/modules/sub\n",
+                              encoding="utf-8")  # a submodule, not a worktree
     big = lines_file(sub / "a.ts", 1500)
     decline(config_dir, sub)
     assert warning(config_dir, big) is None
@@ -459,7 +468,7 @@ def test_missing_file_is_silent(tmp_path, config_dir):
 
 def test_corrupt_budget_json_is_silent_not_a_crash(tmp_path, config_dir):
     project = git_init(tmp_path / "p")
-    (project / "size-budget.json").write_text("{ not json")
+    (project / "size-budget.json").write_text("{ not json", encoding="utf-8")
     big = lines_file(project / "a.ts", 1500)
     result = run_hook(config_dir, {"cwd": str(project), "tool_input": {"file_path": str(big)}})
     assert result.returncode == 0 and result.stderr == ""

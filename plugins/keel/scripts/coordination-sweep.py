@@ -207,7 +207,7 @@ def held_warning(held, root, states=()):
     lines = []
     if held:
         megabytes = sum(size for _, size in held) / 1048576
-        shown = ", ".join("{} ({:.0f} MB)".format(os.path.relpath(path, root), size / 1048576)
+        shown = ", ".join("{} ({:.0f} MB)".format(posix(os.path.relpath(path, root)), size / 1048576)
                           for path, size in sorted(held, key=lambda item: -item[1])[:5])
         lines.append("keel: {:.0f} MB kept past their age only because queue.md, window.md or the coordinator's "
                      "handoff cite them: {}. When the item that needs them closed, move its lines to queue-archive/ "
@@ -237,7 +237,7 @@ def worktree_paths(checkout):
     result = git(checkout, "worktree", "list", "--porcelain")
     if result.returncode != 0:
         return []
-    paths = [line[len("worktree "):] for line in result.stdout.splitlines() if line.startswith("worktree ")]
+    paths = [native(line[len("worktree "):]) for line in result.stdout.splitlines() if line.startswith("worktree ")]
     return [path for path in paths if os.path.realpath(path) != os.path.realpath(checkout)]
 
 
@@ -273,7 +273,8 @@ def orphan_worktrees(cwd, live, now, days=ORPHAN_DAYS):
 
 
 def git(cwd, *args, timeout=8):
-    return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True, timeout=timeout)
+    return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, timeout=timeout,
+                          encoding="utf-8", errors="replace")
 
 
 def sweep_repo(cwd, today):
@@ -297,6 +298,16 @@ def sweep_repo(cwd, today):
     except (OSError, subprocess.SubprocessError):
         pass
     return removed
+
+
+def posix(relative):
+    """A path inside the state as queue.md and the docs write it, on every system: `logs/<session>`."""
+    return relative.replace(os.sep, "/")
+
+
+def native(path):
+    """A path git printed (forward slashes on Windows too) in this system's form, as the user types it."""
+    return os.path.normpath(path)
 
 
 def report(files, refs):
@@ -333,7 +344,8 @@ def read_agents(path):
             binary = claude_binary()
             if not binary:
                 return None
-            result = subprocess.run([binary, "agents", "--json", "--all"], capture_output=True, text=True, timeout=30)
+            result = subprocess.run([binary, "agents", "--json", "--all"], capture_output=True, timeout=30,
+                                    encoding="utf-8", errors="replace")
             data = json.loads(result.stdout)
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
@@ -354,17 +366,17 @@ def read_text(path):
 
 def close_targets(state, session):
     """(relative path, absolute path) of the coordination state that belongs to the session."""
-    names = [os.path.join("logs", session), os.path.join("logs", session + PROMPT_SUFFIX),
-             os.path.join("prompts", session + ".md"), os.path.join("handoff", session + ".md")]
+    names = ["logs/" + session, "logs/" + session + PROMPT_SUFFIX, "prompts/" + session + ".md",
+             "handoff/" + session + ".md"]
     if not PHASE.search(session):
         for name in sorted(os.listdir(os.path.join(state, "prompts"))) if os.path.isdir(
                 os.path.join(state, "prompts")) else []:
             front = name[:-3] if name.endswith(".md") else None
             if front and not front.startswith("_") and front != session and session.endswith("-" + front):
-                names.append(os.path.join("prompts", name))
+                names.append("prompts/" + name)
     protected = ("handoff/coordinator.md", "handoff/coordenadora.md")
-    return [(rel, os.path.join(state, rel)) for rel in names
-            if rel.replace(os.sep, "/") not in protected and os.path.lexists(os.path.join(state, rel))]
+    return [(rel, os.path.join(state, *rel.split("/"))) for rel in names
+            if rel not in protected and os.path.lexists(os.path.join(state, *rel.split("/")))]
 
 
 def remove_entry(path, keep_media, dry_run):
@@ -414,7 +426,7 @@ def edit_window(state, session, others, dry_run):
             continue
         keep.append(line)
     if dropped and not dry_run:
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.writelines(keep)
     return dropped, left
 
@@ -431,7 +443,7 @@ def edit_queue(state, session, session_id, shas, dry_run):
     if body and not body[-1].endswith("\n"):
         body[-1] += "\n"
     if not dry_run:
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.writelines(body + [entry + "\n"])
     return entry, others
 
@@ -559,11 +571,11 @@ def front_worktrees(checkout, session, job_dirs, named=()):
     found, path, branch = [], None, None
     for line in result.stdout.splitlines() + [""]:
         if line.startswith("worktree "):
-            path, branch = line[len("worktree "):], None
+            path, branch = native(line[len("worktree "):]), None
         elif line.startswith("branch "):
             branch = line[len("branch refs/heads/"):]
         elif not line and path:
-            mine = os.path.basename(path.rstrip("/")) == session or branch in (session, "worktree-" + session) \
+            mine = os.path.basename(path) == session or branch in (session, "worktree-" + session) \
                 or any(path.startswith(job + os.sep) for job in job_dirs) \
                 or os.path.realpath(path) in named
             if mine and os.path.realpath(path) != os.path.realpath(checkout):
@@ -638,7 +650,7 @@ def close(argv):
     verb = "would remove" if dry else "removed"
     removed, kept, media = [], [], []
     for rel, path in close_targets(state, session):
-        if rel.replace(os.sep, "/") in guard:
+        if rel in guard:
             kept.append(rel + " (cited by the open state or a live front)")
             continue
         try:
@@ -647,7 +659,7 @@ def close(argv):
             kept.append("{} ({})".format(rel, error.strerror))
             continue
         removed.append("{} ({:.1f} KB{})".format(rel, size / 1024, ", owner files kept" if owner_files else ""))
-        media += [os.path.relpath(f, state) for f in owner_files]
+        media += [posix(os.path.relpath(f, state)) for f in owner_files]
 
     job_dirs = [os.path.join(args.jobs_root, a["sessionId"][:8]) for a in mine if a.get("sessionId")]
     for job in job_dirs:
@@ -794,7 +806,7 @@ def self_test():
 
     def put(path, age_days, content="x"):
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(content)
         stamp = now - age_days * DAY
         os.utime(path, (stamp, stamp))
@@ -842,7 +854,7 @@ def self_test():
         put(os.path.join(state, "profile", "profile.md"), 400)
 
         swept = sweep_state(root, {"proj-live", "other", "proj-front-phase2", "proj.v2"}, now)
-        removed = {os.path.relpath(path, state) for path, _ in swept}
+        removed = {posix(os.path.relpath(path, state)) for path, _ in swept}
         check("logs: old dead dir and its prompt go", {"logs/proj-old", "logs/proj-old.prompt.md"} <= removed)
         check("logs: fresh dir stays", os.path.isdir(os.path.join(logs, "proj-fresh")))
         check("logs: live session stays at any age", os.path.isdir(os.path.join(logs, "proj-live"))
@@ -914,4 +926,6 @@ def self_test():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # UTF-8 and LF, as Claude Code; not a Windows pipe
+        stream.reconfigure(encoding="utf-8", newline="\n")
     main()

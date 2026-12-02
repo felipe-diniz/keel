@@ -36,7 +36,8 @@ DEAD_STATES = ("done", "stopped", "failed")
 
 
 def git(cwd, *args):
-    return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True, timeout=8)
+    return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, timeout=8,
+                          encoding="utf-8", errors="replace")
 
 
 def main_checkout(cwd):
@@ -68,7 +69,7 @@ def ensure_ignored(state):
     """The folder ignores itself, so the project's `.gitignore` is never edited."""
     path = os.path.join(state, ".gitignore")
     if not os.path.exists(path):
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write("*\n")
 
 
@@ -109,7 +110,8 @@ def live_agents():
     if not binary:
         return None
     try:
-        result = subprocess.run([binary, "agents", "--json"], capture_output=True, text=True, timeout=8)
+        result = subprocess.run([binary, "agents", "--json"], capture_output=True, timeout=8,
+                                encoding="utf-8", errors="replace")
         sessions = json.loads(result.stdout) if result.returncode == 0 else None
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
@@ -323,7 +325,7 @@ def warn_once(checkout, key, text):
     except OSError:
         pass
     try:
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(key + "\n")
     except OSError:
         pass
@@ -441,4 +443,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # UTF-8 and LF, as Claude Code; not a Windows pipe
+        stream.reconfigure(encoding="utf-8", newline="\n")
     sys.exit(main(sys.argv[1:]))

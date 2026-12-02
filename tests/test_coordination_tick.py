@@ -48,14 +48,15 @@ def prompt_entry(text="keel keep-alive"):
 def env(tmp_path):
     d = tmp_path / "coord"
     (d / "handoff").mkdir(parents=True)
-    (d / "queue.md").write_text("# queue\n")
+    (d / "queue.md").write_text("# queue\n", encoding="utf-8")
     projects = tmp_path / "projects" / "-work-repo"
     projects.mkdir(parents=True)
     calls = tmp_path / "calls.jsonl"
     fake = tmp_path / "claude"
     fake.write_text(
         "#!/usr/bin/env python3\nimport json, os, sys\n"
-        f"open({str(calls)!r}, 'a').write(json.dumps({{'argv': sys.argv[1:], 'cwd': os.getcwd()}}) + '\\n')\n"
+        f"open({str(calls)!r}, 'a', encoding='utf-8')"
+        f".write(json.dumps({{'argv': sys.argv[1:], 'cwd': os.getcwd()}}) + '\\n')\n", encoding="utf-8"
     )
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
     agents_file = tmp_path / "agents.json"
@@ -67,13 +68,13 @@ def env(tmp_path):
     e.d, e.projects, e.calls, e.fake, e.agents_file, e.tmp = d, projects, calls, fake, agents_file, tmp_path
 
     def transcript(sid, entries):
-        (projects / f"{sid}.jsonl").write_text("".join(json.dumps(x) + "\n" for x in entries))
+        (projects / f"{sid}.jsonl").write_text("".join(json.dumps(x) + "\n" for x in entries), encoding="utf-8")
 
     def run(agents, *extra, now=NOW):
         if agents is None:
-            agents_file.write_text("not json")
+            agents_file.write_text("not json", encoding="utf-8")
         else:
-            agents_file.write_text(json.dumps(agents))
+            agents_file.write_text(json.dumps(agents), encoding="utf-8")
         argv = ["--self", "coord", "--checkout", CHECKOUT, "--state", str(d), "--claude", str(fake),
                 "--agents-file", str(agents_file), "--projects-root", str(tmp_path / "projects"),
                 "--now", str(now), "--settings", "/lean.json", "--jobs-root", str(tmp_path / "jobs"), *extra]
@@ -82,12 +83,12 @@ def env(tmp_path):
     def launches():
         if not calls.exists():
             return []
-        return [json.loads(x) for x in calls.read_text().splitlines()]
+        return [json.loads(x) for x in calls.read_text(encoding="utf-8").splitlines()]
 
     def job(sid, state, tempo):
         folder = tmp_path / "jobs" / sid[:8]
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / "state.json").write_text(json.dumps({"state": state, "tempo": tempo}))
+        (folder / "state.json").write_text(json.dumps({"state": state, "tempo": tempo}), encoding="utf-8")
 
     e.transcript, e.run, e.launches, e.job = transcript, run, launches, job
     return e
@@ -107,7 +108,7 @@ def test_live_front_in_checkout_keeps_the_tick(env):
 
 
 def test_front_in_another_checkout_cited_in_open_state_counts(env):
-    (env.d / "queue.md").write_text("active front: pfx-other, sha pending\n")
+    (env.d / "queue.md").write_text("active front: pfx-other, sha pending\n", encoding="utf-8")
     env.transcript("f-2", [ok_entry()])
     out = env.run([agent("pfx-other", "f-2", "working", cwd="/elsewhere")])
     assert "1 live (pfx-other)" in out
@@ -119,7 +120,7 @@ def test_front_in_another_checkout_not_cited_is_ignored(env):
 
 
 def test_dead_front_cut_by_limit_after_reset_is_resumed(env):
-    (env.d / "queue.md").write_text("active front: pfx-a\n")
+    (env.d / "queue.md").write_text("active front: pfx-a\n", encoding="utf-8")
     env.transcript("f-1", [prompt_entry("work"), limit_entry(NOW - 60)])
     out = env.run([agent("pfx-a", "f-1", "stopped", live=False)])
     assert "resumed pfx-a" in out
@@ -131,11 +132,11 @@ def test_dead_front_cut_by_limit_after_reset_is_resumed(env):
     assert argv[argv.index("--permission-mode") + 1] == "auto"
     assert "handoff/pfx-a.md" in argv[-1]
     assert call["cwd"] == CHECKOUT or not os.path.isdir(CHECKOUT)
-    assert "pfx-a" in json.loads((env.d / "tick.json").read_text())
+    assert "pfx-a" in json.loads((env.d / "tick.json").read_text(encoding="utf-8"))
 
 
 def test_resume_is_throttled(env):
-    (env.d / "queue.md").write_text("active front: pfx-a\n")
+    (env.d / "queue.md").write_text("active front: pfx-a\n", encoding="utf-8")
     env.transcript("f-1", [limit_entry(NOW - 60)])
     agents = [agent("pfx-a", "f-1", "stopped", live=False)]
     env.run(agents)
@@ -145,7 +146,7 @@ def test_resume_is_throttled(env):
 
 
 def test_dead_front_before_reset_waits(env):
-    (env.d / "queue.md").write_text("active front: pfx-a\n")
+    (env.d / "queue.md").write_text("active front: pfx-a\n", encoding="utf-8")
     env.transcript("f-1", [limit_entry(NOW + 3600)])
     out = env.run([agent("pfx-a", "f-1", "failed", live=False)])
     assert env.launches() == []
@@ -160,7 +161,7 @@ def test_dead_front_cut_by_limit_but_not_open_is_left(env):
 
 
 def test_closed_front_stopped_normally_is_left(env):
-    (env.d / "queue.md").write_text("pfx-a f-1 abc1234 closed\n")
+    (env.d / "queue.md").write_text("pfx-a f-1 abc1234 closed\n", encoding="utf-8")
     env.transcript("f-1", [ok_entry("final report sent")])
     out = env.run([agent("pfx-a", "f-1", "stopped", live=False)])
     assert env.launches() == []
@@ -168,7 +169,7 @@ def test_closed_front_stopped_normally_is_left(env):
 
 
 def test_newer_live_session_of_the_same_name_wins(env):
-    (env.d / "queue.md").write_text("active front: pfx-a\n")
+    (env.d / "queue.md").write_text("active front: pfx-a\n", encoding="utf-8")
     env.transcript("f-old", [limit_entry(NOW - 60)])
     env.transcript("f-new", [ok_entry()])
     out = env.run([agent("pfx-a", "f-old", "stopped", started=1, live=False),
@@ -217,7 +218,7 @@ def test_idle_front_is_not_reported_as_asking(env):
 
 
 def test_billing_error_retries_every_two_hours(env):
-    (env.d / "queue.md").write_text("active front: pfx-a\n")
+    (env.d / "queue.md").write_text("active front: pfx-a\n", encoding="utf-8")
     env.transcript("f-1", [limit_entry(None, error="billing_error")])
     agents = [agent("pfx-a", "f-1", "stopped", live=False)]
     env.run(agents)
@@ -241,7 +242,7 @@ def test_self_not_cut_is_silent(env):
 
 
 def test_dry_run_launches_nothing_and_writes_nothing(env):
-    (env.d / "queue.md").write_text("active front: pfx-a\n")
+    (env.d / "queue.md").write_text("active front: pfx-a\n", encoding="utf-8")
     env.transcript("f-1", [limit_entry(NOW - 60)])
     out = env.run([agent("pfx-a", "f-1", "stopped", live=False)], "--dry-run")
     assert "would resume pfx-a" in out
@@ -254,7 +255,7 @@ def test_unreadable_agents_never_stops(env):
 
 
 def test_cli_prints_one_line(env, capsys):
-    env.agents_file.write_text("[]")
+    env.agents_file.write_text("[]", encoding="utf-8")
     rc = tick.main(["--self", "coord", "--checkout", CHECKOUT, "--state", str(env.d), "--claude", str(env.fake),
                     "--agents-file", str(env.agents_file), "--projects-root", str(env.tmp / "projects")])
     assert rc == 0

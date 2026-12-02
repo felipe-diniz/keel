@@ -1,0 +1,4 @@
+# Every text file is checked out with LF on every system: on Windows, Git's usual core.autocrlf would turn the shell
+# launcher, the scripts and the docs into CRLF, in this checkout and in the plugin a user installs.
+* text=auto eol=lf
+*.gif binary

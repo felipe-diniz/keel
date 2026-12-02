@@ -101,7 +101,8 @@ def libs_dir(base=None, data=None):
 
 def git(directory, *args):
     try:
-        result = subprocess.run(["git", "-C", directory] + list(args), capture_output=True, text=True, timeout=30)
+        result = subprocess.run(["git", "-C", directory] + list(args), capture_output=True, timeout=30,
+                                encoding="utf-8", errors="replace")
     except (OSError, subprocess.SubprocessError):
         return None
     return result.stdout.strip() if result.returncode == 0 else None
@@ -145,7 +146,7 @@ def problems():
 
 
 def run_step(command, what, env=None):
-    result = subprocess.run(command, capture_output=True, text=True, env=env)
+    result = subprocess.run(command, capture_output=True, text=True, env=env, encoding="utf-8", errors="replace")
     if result.returncode != 0:
         tail = "\n".join((result.stderr or result.stdout).strip().splitlines()[-5:])
         raise ToolError("{} failed:\n{}".format(what, tail))
@@ -282,4 +283,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # UTF-8 and LF, as Claude Code; not a Windows pipe
+        stream.reconfigure(encoding="utf-8", newline="\n")
     sys.exit(main(sys.argv[1:]))

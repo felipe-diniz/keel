@@ -113,7 +113,7 @@ def read_budget(root):
 def write_budget(root, budget):
     budget = dict(budget)
     budget["files"] = dict(sorted(budget.get("files", {}).items()))
-    with open(os.path.join(root, BUDGET_NAME), "w", encoding="utf-8") as handle:
+    with open(os.path.join(root, BUDGET_NAME), "w", encoding="utf-8", newline="\n") as handle:
         handle.write(json.dumps(budget, indent=2, ensure_ascii=False) + "\n")
 
 
@@ -228,4 +228,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # UTF-8 and LF, as Claude Code; not a Windows pipe
+        stream.reconfigure(encoding="utf-8", newline="\n")
     sys.exit(main(sys.argv[1:]))

@@ -209,7 +209,7 @@ def apply(steps):
         destination = os.path.join(backup, os.path.relpath(path, home()))
         os.makedirs(os.path.dirname(destination), exist_ok=True)
         shutil.copy2(path, destination)
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(content)
 
     for path in steps["agents"] + steps["hooks"]:
@@ -254,7 +254,7 @@ def self_test():
 
     def put(path, content):
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(content)
 
     def fresh_home(name):
@@ -309,4 +309,6 @@ def self_test():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # UTF-8 and LF, as Claude Code; not a Windows pipe
+        stream.reconfigure(encoding="utf-8", newline="\n")
     main()

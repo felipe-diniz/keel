@@ -65,6 +65,8 @@ def main_root(root):
         return root
     line = (read(marker) or "").strip()
     gitdir = line[len("gitdir:"):].strip() if line.startswith("gitdir:") else ""
+    # git writes forward slashes on Windows too, and a relative pointer with worktree.useRelativePaths
+    gitdir = os.path.normpath(os.path.join(root, gitdir)) if gitdir else ""
     head, sep, _ = gitdir.partition(os.sep + ".git" + os.sep + "worktrees" + os.sep)
     return head if sep else root
 
@@ -273,7 +275,7 @@ def apply(state):
         elif kind == "script":
             target = os.path.join(root, budget["script"])
             os.makedirs(os.path.dirname(target), exist_ok=True)
-            with open(target, "w", encoding="utf-8") as handle:
+            with open(target, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(read(TEMPLATE))
             os.chmod(target, 0o755)
         elif kind == "gitignore":
@@ -281,7 +283,7 @@ def apply(state):
             text_before = read(path) or ""
             block = ("" if not text_before or text_before.endswith("\n") else "\n")
             block += "\n# keel clean-code: tools' outputs\n" + "\n".join(state["gitignore"]) + "\n"
-            with open(path, "a", encoding="utf-8") as handle:
+            with open(path, "a", encoding="utf-8", newline="\n") as handle:
                 handle.write(block)
         done.append(text)
     return done
@@ -336,7 +338,7 @@ def hook_output(cwd, source):
 def decline(root):
     marker = declined_marker(root)
     os.makedirs(os.path.dirname(marker), exist_ok=True)
-    with open(marker, "w", encoding="utf-8") as handle:
+    with open(marker, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(datetime.date.today().isoformat() + "\n")
 
 
@@ -376,4 +378,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # UTF-8 and LF, as Claude Code; not a Windows pipe
+        stream.reconfigure(encoding="utf-8", newline="\n")
     sys.exit(main(sys.argv[1:]))

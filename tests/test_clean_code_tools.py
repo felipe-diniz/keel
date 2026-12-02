@@ -203,7 +203,7 @@ def test_install_parsers_success_moves_staging_to_final(pinned, monkeypatch):
     final = tools.parsers_dir(pinned)
     os.makedirs(final + ".partial")
     leftover = os.path.join(final + ".partial", "leftover")
-    with open(leftover, "w") as handle:
+    with open(leftover, "w", encoding="utf-8") as handle:
         handle.write("from an earlier run")
     tools.install_parsers(pinned)
     assert os.path.isdir(final)
@@ -245,7 +245,8 @@ def checked_out_tool(pinned, monkeypatch):
     """A real local git repo standing in for the tool's checkout, at the SHA the pins name."""
     directory = tools.tool_dir("crapper", pinned)
     make_repo(pathlib.Path(directory), {"src/a.clj": "(ns a)\n"})
-    head = subprocess.run(["git", "-C", directory, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    head = subprocess.run(["git", "-C", directory, "rev-parse", "HEAD"], capture_output=True,
+                          encoding="utf-8").stdout.strip()
     pinned["tools"]["crapper"]["sha"] = head
     new_dir = tools.tool_dir("crapper", pinned)
     os.rename(directory, new_dir)
@@ -259,7 +260,7 @@ def test_checkout_problem_none_when_at_the_pinned_sha_and_clean(pinned, monkeypa
 
 def test_checkout_problem_local_change(pinned, monkeypatch):
     directory = checked_out_tool(pinned, monkeypatch)
-    with open(os.path.join(directory, "src/a.clj"), "a") as handle:
+    with open(os.path.join(directory, "src/a.clj"), "a", encoding="utf-8") as handle:
         handle.write("(def x 1)\n")
     assert tools.checkout_problem("crapper", pinned) == "crapper checkout has local changes"
 

@@ -55,11 +55,11 @@ def claude_binary():
 def read_agents(args):
     try:
         if args.agents_file:
-            with open(args.agents_file) as f:
+            with open(args.agents_file, encoding="utf-8") as f:
                 data = json.load(f)
         else:
             out = subprocess.run([args.claude, "agents", "--json", "--all"], capture_output=True, text=True,
-                                 timeout=30)
+                                 timeout=30, encoding="utf-8", errors="replace")
             data = json.loads(out.stdout)
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
@@ -72,7 +72,7 @@ def open_state(state):
     parts = []
     for rel in OPEN_STATE:
         try:
-            with open(os.path.join(state, rel), errors="replace") as f:
+            with open(os.path.join(state, rel), errors="replace", encoding="utf-8") as f:
                 parts.append(f.read())
         except OSError:
             pass
@@ -152,7 +152,7 @@ def previous_turn_cut(path):
 def asks_permission(jobs_root, e):
     """The background job waits on a permission request: its job state says `tempo: blocked` while it works."""
     try:
-        with open(os.path.join(jobs_root, str(e.get("id") or ""), "state.json")) as f:
+        with open(os.path.join(jobs_root, str(e.get("id") or ""), "state.json"), encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError):
         return False
@@ -226,14 +226,15 @@ def launch(args, name, entry):
            "--add-dir", args.state, "--permission-mode", "auto", prompt]
     cwd = entry.get("cwd") if os.path.isdir(entry.get("cwd") or "") else None
     try:
-        return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=60).returncode == 0
+        return subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=60,
+                              encoding="utf-8", errors="replace").returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 
 
 def load_memo(state):
     try:
-        with open(os.path.join(state, STATE_FILE)) as f:
+        with open(os.path.join(state, STATE_FILE), encoding="utf-8") as f:
             data = json.load(f)
         return {k: v for k, v in data.items() if isinstance(v, (int, float))} if isinstance(data, dict) else {}
     except (OSError, ValueError):
@@ -242,7 +243,7 @@ def load_memo(state):
 
 def save_memo(state, memo):
     tmp = os.path.join(state, STATE_FILE + ".tmp")
-    with open(tmp, "w") as f:
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
         json.dump(memo, f)
     os.replace(tmp, os.path.join(state, STATE_FILE))
 
@@ -305,4 +306,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # UTF-8 and LF, as Claude Code; not a Windows pipe
+        stream.reconfigure(encoding="utf-8", newline="\n")
     sys.exit(main())

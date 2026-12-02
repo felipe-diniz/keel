@@ -158,7 +158,7 @@ def write(key):
         shutil.copy2(path, backup)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     handle, fresh = tempfile.mkstemp(prefix=".settings-", suffix=".json", dir=os.path.dirname(path))
-    with os.fdopen(handle, "w", encoding="utf-8") as out:
+    with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as out:
         out.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     if load(path)[0] != text:
         os.unlink(fresh)
@@ -233,7 +233,7 @@ def self_test():
 
     def put(path, content):
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(content)
 
     def fresh_home(label, settings=None):
@@ -335,4 +335,6 @@ def self_test():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # UTF-8 and LF, as Claude Code; not a Windows pipe
+        stream.reconfigure(encoding="utf-8", newline="\n")
     main()

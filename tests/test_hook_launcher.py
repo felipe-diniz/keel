@@ -15,7 +15,7 @@ import pytest
 
 from conftest import PLUGIN, SCRIPTS
 
-HOOKS = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())["hooks"]
+HOOKS = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
 LAUNCHER = SCRIPTS / "run-python.sh"
 COMMAND = re.compile(r'^sh "\$\{CLAUDE_PLUGIN_ROOT\}/scripts/run-python\.sh" ([\w.-]+\.py)( --?[\w-]+)*$')
 SH = shutil.which("sh") or shutil.which("bash")
@@ -53,13 +53,13 @@ def run_launcher(script, path_dirs, stdin="", env=None):
     full_env = {"PATH": os.pathsep.join(str(d) for d in path_dirs), "HOME": os.environ.get("HOME", "/tmp")}
     full_env.update(env or {})
     return subprocess.run([SH, str(LAUNCHER), script], input=stdin, capture_output=True, text=True, env=full_env,
-                          timeout=30)
+                          timeout=30, encoding="utf-8")
 
 
 def fake(directory, name, body):
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / name
-    path.write_text("#!/bin/sh\n" + body + "\n")
+    path.write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8")
     path.chmod(0o755)
     return path
 
@@ -76,7 +76,7 @@ def test_python3_is_used_first_and_without_a_probe(tmp_path):
     counted_python(bin_dir, "python", log)
     result = run_launcher("app-session-guard.py", [bin_dir], DENY_PAYLOAD)
     assert result.returncode == 0 and '"deny"' in result.stdout, result.stderr
-    assert log.read_text().split() == ["python3"]
+    assert log.read_text(encoding="utf-8").split() == ["python3"]
 
 
 @POSIX_ONLY
@@ -123,7 +123,7 @@ def test_keel_python_wins(tmp_path):
     counted_python(tmp_path / "bin", "python3", log)
     chosen = counted_python(tmp_path / "other", "mypython", log)
     result = run_launcher("app-session-guard.py", [tmp_path / "bin"], DENY_PAYLOAD, env={"KEEL_PYTHON": str(chosen)})
-    assert '"deny"' in result.stdout and log.read_text().split() == ["mypython"]
+    assert '"deny"' in result.stdout and log.read_text(encoding="utf-8").split() == ["mypython"]
 
 
 @POSIX_ONLY
@@ -143,7 +143,7 @@ def test_arguments_and_stdin_reach_the_script(tmp_path):
     os.makedirs(bin_dir)
     os.symlink(sys.executable, bin_dir / "python3")
     result = subprocess.run([SH, str(LAUNCHER), "review-bash-guard.py", "--self-test"], capture_output=True, text=True,
-                            env={"PATH": str(bin_dir)}, timeout=60)
+                            env={"PATH": str(bin_dir)}, timeout=60, encoding="utf-8")
     assert result.returncode == 0 and "0 failures" in result.stdout, result.stdout + result.stderr
 
 
@@ -151,5 +151,5 @@ def test_arguments_and_stdin_reach_the_script(tmp_path):
 def test_the_launcher_runs_with_this_machine_path():
     """On Windows CI this is Git Bash with the runner's real `python`/`py`: the case the user hit."""
     result = subprocess.run([SH, str(LAUNCHER).replace("\\", "/"), "app-session-guard.py"], input=DENY_PAYLOAD,
-                            capture_output=True, text=True, timeout=60)
+                            capture_output=True, text=True, timeout=60, encoding="utf-8")
     assert result.returncode == 0 and '"deny"' in result.stdout, result.stdout + result.stderr

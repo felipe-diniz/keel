@@ -24,7 +24,7 @@ GITIGNORE = ["/.metrics/", "/target/mutation-workers/", "/target/mutator-backup/
 
 def lines_file(path, count):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("x\n" * count)
+    path.write_text("x\n" * count, encoding="utf-8")
     return path
 
 
@@ -49,8 +49,9 @@ def config_dir(tmp_path):
 def js(tmp_path):
     """A new JS/TS project: flat eslint config, one 1200-line and one 900-line source file."""
     project = git_init(tmp_path / "proj")
-    (project / "package.json").write_text(json.dumps({"name": "x", "devDependencies": {"eslint": "^9"}}))
-    (project / "eslint.config.mjs").write_text("export default [];\n")
+    (project / "package.json").write_text(json.dumps({"name": "x", "devDependencies": {"eslint": "^9"}}),
+                                          encoding="utf-8")
+    (project / "eslint.config.mjs").write_text("export default [];\n", encoding="utf-8")
     lines_file(project / "src" / "big.ts", 1200)
     lines_file(project / "src" / "mid.ts", 900)
     return project
@@ -62,19 +63,19 @@ def env_for(config_dir):
 
 def cc(config_dir, project, *args):
     return subprocess.run([sys.executable, str(INSTALLER), *args], cwd=str(project), capture_output=True, text=True,
-                          env=env_for(config_dir), timeout=60)
+                          env=env_for(config_dir), timeout=60, encoding="utf-8")
 
 
 def hook(config_dir, cwd, source="startup", raw=None):
     stdin = raw if raw is not None else json.dumps({"cwd": str(cwd), "source": source})
     result = subprocess.run([sys.executable, str(INSTALLER), "--hook"], input=stdin, capture_output=True, text=True,
-                            env=env_for(config_dir), timeout=30)
+                            env=env_for(config_dir), timeout=30, encoding="utf-8")
     assert result.returncode == 0 and result.stderr == ""
     return result.stdout
 
 
 def budget_of(project):
-    return json.loads((project / "size-budget.json").read_text())
+    return json.loads((project / "size-budget.json").read_text(encoding="utf-8"))
 
 
 def applied(config_dir, project):
@@ -124,7 +125,7 @@ def test_apply_writes_budget_script_and_gitignore(js, config_dir):
     script = js / "scripts" / "size-budget.py"
     assert script.read_bytes() == TEMPLATE.read_bytes()
     assert os.access(script, os.X_OK)
-    gitignore = (js / ".gitignore").read_text().splitlines()
+    gitignore = (js / ".gitignore").read_text(encoding="utf-8").splitlines()
     for line in GITIGNORE:
         assert gitignore.count(line) == 1
     assert "Done:" in out
@@ -137,20 +138,22 @@ def test_apply_twice_does_not_duplicate_anything(js, config_dir):
     assert "Nothing to write" in out and "Done:" not in out
     for name, content in snapshot.items():
         assert (js / name).read_bytes() == content
-    assert (js / ".gitignore").read_text().count("/.metrics/") == 1
+    assert (js / ".gitignore").read_text(encoding="utf-8").count("/.metrics/") == 1
 
 
 def test_installed_script_runs_clean_right_after_apply(js, config_dir):
     applied(config_dir, js)
-    result = subprocess.run([sys.executable, "scripts/size-budget.py"], cwd=str(js), capture_output=True, text=True)
+    result = subprocess.run([sys.executable, "scripts/size-budget.py"], cwd=str(js), capture_output=True,
+                            encoding="utf-8")
     assert result.returncode == 0, result.stderr
     assert "No file above its ceiling (1 with their own ceiling, default 1000)" in result.stdout
 
 
 def test_gitignore_without_trailing_newline_and_with_existing_lines_is_preserved(js, config_dir):
-    (js / ".gitignore").write_text("node_modules\n.metrics/")  # `.metrics/` counts as the `/.metrics/` line
+    (js / ".gitignore").write_text("node_modules\n.metrics/",
+                                   encoding="utf-8")  # `.metrics/` counts as the `/.metrics/` line
     applied(config_dir, js)
-    text = (js / ".gitignore").read_text()
+    text = (js / ".gitignore").read_text(encoding="utf-8")
     assert text.startswith("node_modules\n.metrics/\n")
     assert text.count(".metrics/") == 1
     assert text.count("/target/mutation-workers/") == 1 and text.count("/target/mutator-backup/") == 1
@@ -165,7 +168,7 @@ def test_apply_with_nothing_to_install_does_not_touch_the_files(js, config_dir):
 
 def test_outdated_script_is_replaced_by_the_template(js, config_dir):
     applied(config_dir, js)
-    (js / "scripts" / "size-budget.py").write_text("KEEL_PACKAGE = 1\n# stale\n")
+    (js / "scripts" / "size-budget.py").write_text("KEEL_PACKAGE = 1\n# stale\n", encoding="utf-8")
     out = cc(config_dir, js).stdout
     assert "update scripts/size-budget.py" in out
     applied(config_dir, js)
@@ -211,7 +214,7 @@ def test_rerun_keeps_a_hand_raised_ceiling_the_user_wrote(js, config_dir):
     applied(config_dir, js)
     data = budget_of(js)
     data["files"]["src/big.ts"] = 1500   # raised by hand, in the diff, on purpose
-    (js / "size-budget.json").write_text(json.dumps(data))
+    (js / "size-budget.json").write_text(json.dumps(data), encoding="utf-8")
     lines_file(js / "src" / "big.ts", 1400)
     applied(config_dir, js)
     assert budget_of(js)["files"] == {"src/big.ts": 1400}
@@ -220,7 +223,7 @@ def test_rerun_keeps_a_hand_raised_ceiling_the_user_wrote(js, config_dir):
 # ---------------------------------------------------------------- adoption of a budget without "keel"
 
 def test_adopts_an_existing_budget_without_keel_and_baselines_what_it_left_out(js, config_dir):
-    (js / "size-budget.json").write_text(json.dumps({"files": {"src/big.ts": 1300}}))
+    (js / "size-budget.json").write_text(json.dumps({"files": {"src/big.ts": 1300}}), encoding="utf-8")
     lines_file(js / "src" / "other.ts", 1100)   # above 1000 and outside the old budget
     out = applied(config_dir, js)
     budget = budget_of(js)
@@ -233,7 +236,7 @@ def test_adopts_an_existing_budget_without_keel_and_baselines_what_it_left_out(j
 
 def test_adoption_keeps_what_the_old_budget_declared(js, config_dir):
     (js / "size-budget.json").write_text(json.dumps(
-        {"defaultMax": 1100, "extensions": [".ts"], "files": {"src/big.ts": 1300}}))
+        {"defaultMax": 1100, "extensions": [".ts"], "files": {"src/big.ts": 1300}}), encoding="utf-8")
     lines_file(js / "src" / "legacy.js", 5000)   # .js is outside the old budget's extensions
     lines_file(js / "src" / "ok.ts", 1100)        # above 1000 but not above the declared 1100
     applied(config_dir, js)
@@ -243,7 +246,7 @@ def test_adoption_keeps_what_the_old_budget_declared(js, config_dir):
 
 
 def test_after_adoption_a_new_big_file_is_a_breach_not_adopted(js, config_dir):
-    (js / "size-budget.json").write_text(json.dumps({"files": {}}))
+    (js / "size-budget.json").write_text(json.dumps({"files": {}}), encoding="utf-8")
     applied(config_dir, js)
     lines_file(js / "src" / "later.ts", 1100)
     out = applied(config_dir, js)
@@ -255,7 +258,7 @@ def test_after_adoption_a_new_big_file_is_a_breach_not_adopted(js, config_dir):
 
 def test_python_project_budget_and_output(tmp_path, config_dir):
     project = git_init(tmp_path / "py")
-    (project / "pyproject.toml").write_text("[project]\nname = 'x'\n")
+    (project / "pyproject.toml").write_text("[project]\nname = 'x'\n", encoding="utf-8")
     lines_file(project / "app" / "big.py", 1200)
     lines_file(project / "app" / "big.ts", 1500)   # not part of a Python-only budget
     out = applied(config_dir, project)
@@ -270,8 +273,8 @@ def test_python_project_budget_and_output(tmp_path, config_dir):
 
 def test_js_and_python_project_covers_both(tmp_path, config_dir):
     project = git_init(tmp_path / "mixed")
-    (project / "package.json").write_text("{}")
-    (project / "setup.py").write_text("")
+    (project / "package.json").write_text("{}", encoding="utf-8")
+    (project / "setup.py").write_text("", encoding="utf-8")
     lines_file(project / "a.py", 1100)
     lines_file(project / "b.ts", 1100)
     applied(config_dir, project)
@@ -281,7 +284,7 @@ def test_js_and_python_project_covers_both(tmp_path, config_dir):
 
 
 def test_vue_and_svelte_add_their_extensions(js, config_dir):
-    (js / "package.json").write_text(json.dumps({"dependencies": {"vue": "3", "svelte": "5"}}))
+    (js / "package.json").write_text(json.dumps({"dependencies": {"vue": "3", "svelte": "5"}}), encoding="utf-8")
     applied(config_dir, js)
     exts = budget_of(js)["extensions"]
     assert ".vue" in exts and ".svelte" in exts
@@ -323,7 +326,7 @@ def test_flat_block_lists_the_budget_js_extensions_only(js, config_dir):
 
 def test_legacy_eslintrc_json_gets_the_legacy_block_with_overrides(js, config_dir):
     (js / "eslint.config.mjs").unlink()
-    (js / ".eslintrc.json").write_text("{}")
+    (js / ".eslintrc.json").write_text("{}", encoding="utf-8")
     out = cc(config_dir, js).stdout
     assert "Lint block for .eslintrc.json (legacy):" in out
     assert "overrides: Object.entries(sizeBudget.files)" in out
@@ -333,7 +336,7 @@ def test_legacy_eslintrc_json_gets_the_legacy_block_with_overrides(js, config_di
 
 def test_legacy_block_with_sonarjs_indents_the_rule_inside_rules(js, config_dir):
     (js / "eslint.config.mjs").unlink()
-    (js / ".eslintrc.json").write_text("{}")
+    (js / ".eslintrc.json").write_text("{}", encoding="utf-8")
     (js / "node_modules" / "eslint-plugin-sonarjs").mkdir(parents=True)
     out = cc(config_dir, js).stdout
     assert "  plugins: ['sonarjs']," in out
@@ -342,7 +345,7 @@ def test_legacy_block_with_sonarjs_indents_the_rule_inside_rules(js, config_dir)
 
 def test_eslint_config_in_package_json_is_legacy(js, config_dir):
     (js / "eslint.config.mjs").unlink()
-    (js / "package.json").write_text(json.dumps({"eslintConfig": {"root": True}}))
+    (js / "package.json").write_text(json.dumps({"eslintConfig": {"root": True}}), encoding="utf-8")
     assert "Lint block for package.json#eslintConfig (legacy):" in cc(config_dir, js).stdout
 
 
@@ -352,13 +355,13 @@ def test_no_eslint_means_no_lint_block(js, config_dir):
 
 
 def test_the_installer_never_edits_a_lint_config(js, config_dir):
-    original = (js / "eslint.config.mjs").read_text()
+    original = (js / "eslint.config.mjs").read_text(encoding="utf-8")
     applied(config_dir, js)
-    assert (js / "eslint.config.mjs").read_text() == original
+    assert (js / "eslint.config.mjs").read_text(encoding="utf-8") == original
 
 
 def test_flat_block_with_a_single_extension_is_not_a_one_element_brace_set(js, config_dir):
-    (js / "size-budget.json").write_text(json.dumps({"extensions": [".ts"], "files": {}}))
+    (js / "size-budget.json").write_text(json.dumps({"extensions": [".ts"], "files": {}}), encoding="utf-8")
     out = cc(config_dir, js).stdout
     assert "**/*{.ts}" not in out
     assert "files: ['**/*.ts']" in out
@@ -371,14 +374,14 @@ def test_decline_writes_the_marker_outside_the_repo(js, config_dir):
     assert result.returncode == 0
     marker = config_dir / "projects" / slug(js) / DECLINED
     assert marker.is_file()
-    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}\n", marker.read_text())
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}\n", marker.read_text(encoding="utf-8"))
     assert not (js / "size-budget.json").exists()
     assert not (js / DECLINED).exists()
 
 
 def test_decline_silences_the_hook_for_that_project_only(js, tmp_path, config_dir):
     other = git_init(tmp_path / "other")
-    (other / "package.json").write_text("{}")
+    (other / "package.json").write_text("{}", encoding="utf-8")
     assert "/keel:clean-code" in hook(config_dir, js)
     cc(config_dir, js, "--decline")
     assert hook(config_dir, js) == ""
@@ -390,13 +393,16 @@ def test_decline_from_a_subdirectory_targets_the_repo_root(js, config_dir):
     assert (config_dir / "projects" / slug(js) / DECLINED).is_file()
 
 
-def test_decline_of_the_main_checkout_silences_its_worktree(tmp_path, config_dir):
+@pytest.mark.parametrize("relative", [False, True], ids=["absolute", "relative"])
+def test_decline_of_the_main_checkout_silences_its_worktree(tmp_path, config_dir, relative):
+    """Git writes the pointer with forward slashes on every system, Windows included, or relative to the worktree."""
     main = git_init(tmp_path / "main")
     (main / ".git" / "worktrees" / "w").mkdir(parents=True)
     wt = tmp_path / "wt"
     wt.mkdir()
-    (wt / ".git").write_text("gitdir: {}/.git/worktrees/w\n".format(main))
-    (wt / "package.json").write_text("{}")
+    pointer = "../main/.git/worktrees/w" if relative else f"{main.as_posix()}/.git/worktrees/w"
+    (wt / ".git").write_text(f"gitdir: {pointer}\n", encoding="utf-8")
+    (wt / "package.json").write_text("{}", encoding="utf-8")
     assert "/keel:clean-code" in hook(config_dir, wt)
     cc(config_dir, main, "--decline")
     assert hook(config_dir, wt) == ""
@@ -426,20 +432,20 @@ def test_hook_defaults_the_source_to_startup(js, config_dir):
 
 def test_hook_is_silent_for_a_repo_that_is_not_a_code_project(tmp_path, config_dir):
     docs = git_init(tmp_path / "docs")
-    (docs / "README.md").write_text("hi\n")
+    (docs / "README.md").write_text("hi\n", encoding="utf-8")
     assert hook(config_dir, docs) == ""
 
 
 def test_hook_suggests_for_a_python_project(tmp_path, config_dir):
     project = git_init(tmp_path / "py")
-    (project / "requirements.txt").write_text("")
+    (project / "requirements.txt").write_text("", encoding="utf-8")
     assert "/keel:clean-code" in hook(config_dir, project)
 
 
 def test_hook_is_silent_outside_a_git_repository(tmp_path, config_dir):
     plain = tmp_path / "nogit"
     plain.mkdir()
-    (plain / "package.json").write_text("{}")
+    (plain / "package.json").write_text("{}", encoding="utf-8")
     assert hook(config_dir, plain) == ""
 
 
@@ -451,7 +457,7 @@ def test_hook_is_silent_when_the_package_is_current(js, config_dir):
 def test_hook_is_silent_for_a_current_package_whose_script_text_differs(js, config_dir):
     applied(config_dir, js)
     script = js / "scripts" / "size-budget.py"
-    script.write_text(script.read_text() + "\n# local note\n")
+    script.write_text(script.read_text(encoding="utf-8") + "\n# local note\n", encoding="utf-8")
     assert hook(config_dir, js) == ""
 
 
@@ -463,16 +469,17 @@ def test_hook_says_behind_when_budget_or_script_is_old(js, config_dir, how):
     data = budget_of(js)
     if how == "keel 0":
         data["keel"] = 0
-        (js / "size-budget.json").write_text(json.dumps(data))
+        (js / "size-budget.json").write_text(json.dumps(data), encoding="utf-8")
     elif how == "no keel key":
         del data["keel"]
-        (js / "size-budget.json").write_text(json.dumps(data))
+        (js / "size-budget.json").write_text(json.dumps(data), encoding="utf-8")
     elif how == "script missing":
         script.unlink()
     elif how == "script KEEL_PACKAGE 0":
-        script.write_text(script.read_text().replace("KEEL_PACKAGE = 1", "KEEL_PACKAGE = 0", 1))
+        script.write_text(script.read_text(encoding="utf-8").replace("KEEL_PACKAGE = 1", "KEEL_PACKAGE = 0", 1),
+                          encoding="utf-8")
     else:
-        script.write_text("print('old')\n")
+        script.write_text("print('old')\n", encoding="utf-8")
     out = hook(config_dir, js)
     assert "behind the plugin's" in out and "/keel:clean-code" in out
 
@@ -482,7 +489,7 @@ def test_hook_behind_is_not_silenced_by_decline(js, config_dir):
     applied(config_dir, js)
     data = budget_of(js)
     data["keel"] = 0
-    (js / "size-budget.json").write_text(json.dumps(data))
+    (js / "size-budget.json").write_text(json.dumps(data), encoding="utf-8")
     cc(config_dir, js, "--decline")
     assert "behind" in hook(config_dir, js)
 
@@ -491,7 +498,7 @@ def test_hook_honours_a_custom_script_path_from_the_budget(js, config_dir):
     applied(config_dir, js)
     data = budget_of(js)
     data["script"] = "tools/budget.py"
-    (js / "size-budget.json").write_text(json.dumps(data))
+    (js / "size-budget.json").write_text(json.dumps(data), encoding="utf-8")
     assert "behind" in hook(config_dir, js)   # nothing at tools/budget.py
     (js / "tools").mkdir()
     (js / "tools" / "budget.py").write_bytes(TEMPLATE.read_bytes())
@@ -501,7 +508,7 @@ def test_hook_honours_a_custom_script_path_from_the_budget(js, config_dir):
 @pytest.mark.parametrize("raw", ["not json", "", "[]", "null", '{"cwd": 5}'])
 def test_hook_swallows_garbage_stdin(config_dir, raw):
     result = subprocess.run([sys.executable, str(INSTALLER), "--hook"], input=raw, capture_output=True, text=True,
-                            env=env_for(config_dir), timeout=30)
+                            env=env_for(config_dir), timeout=30, encoding="utf-8")
     assert result.returncode == 0 and result.stdout == "" and result.stderr == ""
 
 

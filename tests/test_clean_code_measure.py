@@ -215,6 +215,9 @@ def test_jest_wins_when_both_configs_exist(tmp_path):
 
 # ---------------------------------------------------------------- runners: pytest
 
+PATH_PYTHON = "python" if os.name == "nt" else "python3"  # Windows usually has no python3
+
+
 def fake_subprocess(monkeypatch, returncode):
     calls = []
 
@@ -231,7 +234,7 @@ def test_pytest_plan_without_coverage_or_pytest_is_runner_error(tmp_path, monkey
     test = touch(tmp_path / "tests/test_x.py")
     with pytest.raises(runners.RunnerError, match="keel never installs them"):
         runners.plan_for(str(test), str(tmp_path), str(tmp_path / "out"))
-    assert calls[0][0] == ["python3", "-c", "import coverage, pytest"]
+    assert calls[0][0] == [PATH_PYTHON, "-c", "import coverage, pytest"]
     assert calls[0][1]["cwd"] == str(tmp_path)
 
 
@@ -241,11 +244,11 @@ def test_pytest_plan_with_returncode_zero_gives_run_and_lcov_commands(tmp_path, 
     out = str(tmp_path / "out")
     plan = runners.plan_for(str(test), str(tmp_path), out)
     assert plan.runner == "pytest"
+    data = "--data-file=" + os.path.join(out, ".coverage")
     assert plan.coverage_commands == [
-        ["python3", "-m", "coverage", "run", "--data-file=" + out + "/.coverage", "-m", "pytest", "-q", "-x",
-         "tests/test_x.py"],
-        ["python3", "-m", "coverage", "lcov", "--data-file=" + out + "/.coverage", "-o", out + "/lcov.info"]]
-    assert plan.mutant_command == "python3 -m pytest -q -x tests/test_x.py"
+        [PATH_PYTHON, "-m", "coverage", "run", data, "-m", "pytest", "-q", "-x", "tests/test_x.py"],
+        [PATH_PYTHON, "-m", "coverage", "lcov", data, "-o", os.path.join(out, "lcov.info")]]
+    assert plan.mutant_command == PATH_PYTHON + " -m pytest -q -x tests/test_x.py"
     assert "coverage" not in plan.mutant_command
 
 
@@ -636,7 +639,7 @@ def test_clean_workers_removes_only_run_dirs_created_after_the_start(tmp_path):
     before = set(os.listdir(base))
     for name in ("run-new", "run-2", "cache-new"):
         (base / name).mkdir()
-    (base / "run-new/file").write_text("x")
+    (base / "run-new/file").write_text("x", encoding="utf-8")
     measure.clean_workers(str(tmp_path), before)
     assert sorted(os.listdir(base)) == ["cache-new", "other-old", "run-old"]
 
@@ -686,7 +689,7 @@ def test_dry_pairs_without_snapshot_is_no_pairs(tmp_path):
 def test_project_python_finds_a_windows_virtualenv(tmp_path):
     python = tmp_path / ".venv" / "Scripts" / "python.exe"
     python.parent.mkdir(parents=True)
-    python.write_text("")
+    python.write_text("", encoding="utf-8")
     assert runners.project_python(str(tmp_path)) == str(python)
 
 

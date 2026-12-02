@@ -10,6 +10,7 @@ import os
 import sys
 
 try:
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")  # UTF-8 and LF, as Claude Code; not a Windows pipe
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(root, "rules.md"), encoding="utf-8") as rules:
         sys.stdout.write(rules.read())

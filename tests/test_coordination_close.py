@@ -14,7 +14,7 @@ SID = "abcdef12-0000-0000-0000-000000000000"
 
 
 def git(cwd, *args):
-    return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False)
+    return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False, encoding="utf-8")
 
 
 @pytest.fixture
@@ -23,24 +23,24 @@ def env(tmp_path):
     for sub in ("logs", "prompts", "handoff"):
         (d / sub).mkdir(parents=True)
     (d / "logs" / S).mkdir()
-    (d / "logs" / S / "suite.log").write_text("x" * 100)
-    (d / "logs" / f"{S}.prompt.md").write_text("prompt")
-    (d / "prompts" / f"{S}.md").write_text("front")
-    (d / "prompts" / "_shared.md").write_text("shared")
-    (d / "prompts" / "pfx-other.md").write_text("other")
-    (d / "handoff" / f"{S}.md").write_text("handoff")
-    (d / "handoff" / "coordinator.md").write_text("checkpoint\n")
-    (d / "handoff" / "pfx-other.md").write_text("other handoff\n")
-    (d / "queue.md").write_text(f"# queue\nActive front: {S}, owner decision of 24/10 kept here.\n")
+    (d / "logs" / S / "suite.log").write_text("x" * 100, encoding="utf-8")
+    (d / "logs" / f"{S}.prompt.md").write_text("prompt", encoding="utf-8")
+    (d / "prompts" / f"{S}.md").write_text("front", encoding="utf-8")
+    (d / "prompts" / "_shared.md").write_text("shared", encoding="utf-8")
+    (d / "prompts" / "pfx-other.md").write_text("other", encoding="utf-8")
+    (d / "handoff" / f"{S}.md").write_text("handoff", encoding="utf-8")
+    (d / "handoff" / "coordinator.md").write_text("checkpoint\n", encoding="utf-8")
+    (d / "handoff" / "pfx-other.md").write_text("other handoff\n", encoding="utf-8")
+    (d / "queue.md").write_text(f"# queue\nActive front: {S}, owner decision of 24/10 kept here.\n", encoding="utf-8")
     (d / "window.md").write_text(
         "| resource | holder |\n|---|---|\n"
         f"| test db | {S} |\n"
         f"| bench | pfx-other, then {S} |\n"
-        "| ports | pfx-other |\n")
+        "| ports | pfx-other |\n", encoding="utf-8")
     jobs = tmp_path / "jobs"
     (jobs / SID[:8] / "tmp").mkdir(parents=True)
-    (jobs / SID[:8] / "tmp" / "scratch.txt").write_text("s")
-    (jobs / SID[:8] / "keep.json").write_text("{}")
+    (jobs / SID[:8] / "tmp" / "scratch.txt").write_text("s", encoding="utf-8")
+    (jobs / SID[:8] / "keep.json").write_text("{}", encoding="utf-8")
     agents_file = tmp_path / "agents.json"
 
     class Env:
@@ -56,7 +56,7 @@ def env(tmp_path):
 
     def run(*extra, agents=None):
         data = e.agents if agents is None else agents
-        agents_file.write_text(data if isinstance(data, str) else json.dumps(data))
+        agents_file.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
         argv = ["--close", S, "--state", str(d), "--agents-file", str(agents_file), "--jobs-root", str(jobs),
                 *extra]
         return sweep.close(argv)
@@ -97,14 +97,14 @@ def test_close_refuses_when_the_agents_list_is_unreadable(env):
 
 
 def test_a_path_cited_by_the_open_state_stays(env):
-    (env.d / "queue.md").write_text(f"pending: owner checks logs/{S}/suite.log\n")
+    (env.d / "queue.md").write_text(f"pending: owner checks logs/{S}/suite.log\n", encoding="utf-8")
     out = env.run()
     assert (env.d / "logs" / S / "suite.log").exists()
     assert "kept" in out and f"logs/{S}" in out
 
 
 def test_a_path_cited_by_a_live_front_stays(env):
-    (env.d / "handoff" / "pfx-other.md").write_text(f"reuse the fixture in logs/{S}/suite.log\n")
+    (env.d / "handoff" / "pfx-other.md").write_text(f"reuse the fixture in logs/{S}/suite.log\n", encoding="utf-8")
     env.run()
     assert (env.d / "logs" / S / "suite.log").exists()
 
@@ -123,16 +123,17 @@ def test_media_for_the_owner_stays_until_sent(env):
 
 def test_window_lines_of_the_front_go_shared_lines_stay(env):
     out = env.run()
-    window = (env.d / "window.md").read_text()
+    window = (env.d / "window.md").read_text(encoding="utf-8")
     assert "| test db |" not in window
     assert f"| bench | pfx-other, then {S} |" in window and "| ports | pfx-other |" in window
     assert "window.md" in out and "bench" in out
 
 
 def test_queue_keeps_one_line_with_the_shas(env):
-    (env.d / "queue.md").write_text(f"# queue\n{S} {SID} 1111111\nActive front: {S}, decision kept.\n")
+    (env.d / "queue.md").write_text(f"# queue\n{S} {SID} 1111111\nActive front: {S}, decision kept.\n",
+                                    encoding="utf-8")
     out = env.run("--sha", "1111111", "2222222")
-    lines = (env.d / "queue.md").read_text().splitlines()
+    lines = (env.d / "queue.md").read_text(encoding="utf-8").splitlines()
     front = [x for x in lines if x.startswith(S + " ")]
     assert len(front) == 1 and "1111111" in front[0] and "2222222" in front[0] and SID in front[0]
     assert "closed" in front[0]
@@ -142,16 +143,17 @@ def test_queue_keeps_one_line_with_the_shas(env):
 
 def test_queue_line_is_appended_when_missing(env):
     env.run("--sha", "3333333")
-    assert any(x.startswith(f"{S} {SID} 3333333") for x in (env.d / "queue.md").read_text().splitlines())
+    queue = (env.d / "queue.md").read_text(encoding="utf-8").splitlines()
+    assert any(x.startswith(f"{S} {SID} 3333333") for x in queue)
 
 
 def test_dry_run_removes_nothing(env):
     out = env.run("--dry-run", "--sha", "1")
     assert "would remove" in out
     assert (env.d / "logs" / S).exists() and (env.d / "handoff" / f"{S}.md").exists()
-    assert "| test db |" in (env.d / "window.md").read_text()
+    assert "| test db |" in (env.d / "window.md").read_text(encoding="utf-8")
     assert (env.jobs / SID[:8] / "tmp" / "scratch.txt").exists()
-    assert S + " " + SID not in (env.d / "queue.md").read_text()
+    assert S + " " + SID not in (env.d / "queue.md").read_text(encoding="utf-8")
 
 
 def test_worktree_of_the_front_goes_dirty_one_stays(env, tmp_path):
@@ -168,7 +170,7 @@ def test_worktree_of_the_front_goes_dirty_one_stays(env, tmp_path):
 
     wt2 = repo / ".claude" / "worktrees" / S
     git(repo, "worktree", "add", "-q", "-b", f"worktree-{S}", str(wt2))
-    (wt2 / "wip.txt").write_text("wip")
+    (wt2 / "wip.txt").write_text("wip", encoding="utf-8")
     (env.d / "logs" / S).mkdir()
     out = env.run("--checkout", str(repo))
     assert wt2.exists() and "left" in out
@@ -181,13 +183,13 @@ def test_profile_cleanup_list_is_shown_not_run(env, tmp_path):
         "# profile\n## Cleanup at front close\n"
         "- `dropdb test_<SESSION-NAME>`: the front's test database\n"
         "- `redis-cli -n 5 flushdb`\n"
-        "## Production\n- `never this`\n")
+        "## Production\n- `never this`\n", encoding="utf-8")
     out = env.run("--checkout", str(repo))
     assert f"dropdb test_{S}" in out and "redis-cli -n 5 flushdb" in out and "never this" not in out
 
 
 def test_cli_prints_the_report(env, capsys):
-    env.agents_file.write_text(json.dumps(env.agents))
+    env.agents_file.write_text(json.dumps(env.agents), encoding="utf-8")
     rc = sweep.main(["--close", S, "--state", str(env.d), "--agents-file", str(env.agents_file),
                      "--jobs-root", str(env.jobs)])
     assert rc == 0
@@ -195,7 +197,7 @@ def test_cli_prints_the_report(env, capsys):
 
 
 def commit(repo, name, text, msg="c"):
-    (repo / name).write_text(text)
+    (repo / name).write_text(text, encoding="utf-8")
     git(repo, "add", name)
     git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", msg)
     return git(repo, "rev-parse", "HEAD").stdout.strip()
@@ -219,7 +221,7 @@ def remote(tmp_path):
 def test_close_refuses_when_the_checkout_holds_the_front_files(env, remote):
     repo, wt = remote
     sha = commit(wt, "b.txt", "b\n")
-    (repo / "b.txt").write_text("draft\n")
+    (repo / "b.txt").write_text("draft\n", encoding="utf-8")
     out = env.run("--checkout", str(repo), "--sha", sha)
     assert "b.txt" in out and "Nothing removed" in out
     assert wt.exists() and (env.d / "logs" / S).exists()
@@ -229,7 +231,7 @@ def test_close_ignores_checkout_files_the_front_did_not_touch(env, remote):
     repo, wt = remote
     git(wt, "push", "-q", "origin", commit(wt, "b.txt", "b\n") + ":main")
     sha = git(wt, "rev-parse", "HEAD").stdout.strip()
-    (repo / "owner.txt").write_text("owner wip\n")
+    (repo / "owner.txt").write_text("owner wip\n", encoding="utf-8")
     out = env.run("--checkout", str(repo), "--sha", sha)
     assert "Nothing removed" not in out and not wt.exists()
     assert (repo / "owner.txt").exists()
@@ -241,7 +243,7 @@ def test_published_worktree_with_ignored_leftovers_is_forced_out(env, remote):
     git(repo, "push", "-q", "origin", "main")
     git(wt, "checkout", "-q", "--detach", "origin/main")
     (wt / "cache").mkdir()
-    (wt / "cache" / "big.bin").write_text("x")
+    (wt / "cache" / "big.bin").write_text("x", encoding="utf-8")
     out = env.run("--checkout", str(repo))
     assert not wt.exists() and "worktree " + str(wt) in out
 
@@ -253,7 +255,7 @@ def test_unpublished_or_changed_worktree_stays(env, remote):
     assert wt.exists() and "no remote branch" in out
 
     git(wt, "checkout", "-q", "--detach", "origin/main")
-    (wt / "a.txt").write_text("changed\n")
+    (wt / "a.txt").write_text("changed\n", encoding="utf-8")
     (env.d / "logs" / S).mkdir()
     out = env.run("--checkout", str(repo))
     assert wt.exists() and "tracked file" in out
@@ -261,7 +263,7 @@ def test_unpublished_or_changed_worktree_stays(env, remote):
 
 def test_untracked_leftovers_need_force_worktree(env, remote):
     repo, wt = remote
-    (wt / "notes.txt").write_text("leftover\n")
+    (wt / "notes.txt").write_text("leftover\n", encoding="utf-8")
     out = env.run("--checkout", str(repo))
     assert wt.exists() and "notes.txt" in out and "--force-worktree" in out
     (env.d / "logs" / S).mkdir()
@@ -281,7 +283,7 @@ def test_checkout_fast_forwards_after_the_push_by_sha(env, remote):
     repo, wt = remote
     sha = commit(wt, "b.txt", "b\n")
     git(wt, "push", "-q", "origin", sha + ":main")
-    (repo / "owner.txt").write_text("untracked wip\n")
+    (repo / "owner.txt").write_text("untracked wip\n", encoding="utf-8")
     out = env.run("--checkout", str(repo), "--sha", sha)
     assert git(repo, "rev-parse", "HEAD").stdout.strip() == sha
     assert "fast-forwarded main by 1" in out and (repo / "owner.txt").exists()
@@ -292,10 +294,10 @@ def test_checkout_with_tracked_changes_is_not_moved(env, remote):
     sha = commit(wt, "b.txt", "b\n")
     git(wt, "push", "-q", "origin", sha + ":main")
     before = git(repo, "rev-parse", "HEAD").stdout.strip()
-    (repo / "a.txt").write_text("owner edit\n")
+    (repo / "a.txt").write_text("owner edit\n", encoding="utf-8")
     out = env.run("--checkout", str(repo), "--sha", sha)
     assert git(repo, "rev-parse", "HEAD").stdout.strip() == before
-    assert "not moved" in out and (repo / "a.txt").read_text() == "owner edit\n"
+    assert "not moved" in out and (repo / "a.txt").read_text(encoding="utf-8") == "owner edit\n"
 
 
 def test_dry_run_does_not_fast_forward(env, remote):
@@ -334,7 +336,7 @@ def _pick_with_a_resolved_conflict(repo, sha, tmp_path):
     git(repo, "worktree", "add", "-q", "--detach", str(gate), "origin/main")
     commit(gate, "c.txt", "c\n", msg="upstream moved")
     git(gate, "cherry-pick", "-n", sha)
-    (gate / "b.txt").write_text("b, resolved\n")
+    (gate / "b.txt").write_text("b, resolved\n", encoding="utf-8")
     git(gate, "add", "b.txt")
     git(gate, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-C", sha)
     git(gate, "push", "-q", "origin", "HEAD:main")
@@ -355,7 +357,7 @@ def test_a_commit_of_the_same_subject_by_another_date_is_not_taken_for_it(env, r
     commit(wt, "b.txt", "b\n", msg="fix: same words")
     gate = tmp_path / "gate"
     git(repo, "worktree", "add", "-q", "--detach", str(gate), "origin/main")
-    (gate / "d.txt").write_text("d\n")
+    (gate / "d.txt").write_text("d\n", encoding="utf-8")
     git(gate, "add", "d.txt")
     subprocess.run(["git", "-C", str(gate), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m",
                     "fix: same words"], env={**os.environ, "GIT_AUTHOR_DATE": "2001-01-01T00:00:00"}, check=True)

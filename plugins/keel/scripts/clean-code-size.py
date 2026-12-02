@@ -52,6 +52,8 @@ def main_root(root):
     with open(marker, encoding="utf-8") as handle:
         line = handle.readline().strip()
     gitdir = line[len("gitdir:"):].strip() if line.startswith("gitdir:") else ""
+    # git writes forward slashes on Windows too, and a relative pointer with worktree.useRelativePaths
+    gitdir = os.path.normpath(os.path.join(root, gitdir)) if gitdir else ""
     head, sep, _ = gitdir.partition(os.sep + ".git" + os.sep + "worktrees" + os.sep)
     return head if sep else root
 
@@ -146,4 +148,6 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # UTF-8 and LF, as Claude Code; not a Windows pipe
+        stream.reconfigure(encoding="utf-8", newline="\n")
     main()

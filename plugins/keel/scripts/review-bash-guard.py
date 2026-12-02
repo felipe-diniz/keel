@@ -646,6 +646,8 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # UTF-8 and LF, as Claude Code; not a Windows pipe
+        stream.reconfigure(encoding="utf-8", newline="\n")
     if sys.argv[1:] == ["--self-test"]:
         sys.exit(1 if self_test() else 0)
     try:

@@ -26,9 +26,11 @@ FAKE_KEY = "sk_test_FAKEKEY_9f8e7d6c5b4a3210"
 
 def node(script, *args, cwd, env=None, timeout=300):
     full = {**os.environ, **(env or {})}
+    if env and "HOME" in env:
+        full["USERPROFILE"] = env["HOME"]  # Node's homedir() on Windows: the temporary home, never the real one
     full.pop("ELEVENLABS_API_KEY", None) if env is None or "ELEVENLABS_API_KEY" not in env else None
     return subprocess.run(["node", str(SCRIPTS / script), *map(str, args)], cwd=cwd, env=full,
-                          capture_output=True, text=True, timeout=timeout)
+                          capture_output=True, text=True, timeout=timeout, encoding="utf-8")
 
 
 def free_port():
@@ -39,7 +41,7 @@ def free_port():
 
 def ffprobe(path):
     out = subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)],
-                         capture_output=True, text=True, check=True).stdout
+                         capture_output=True, text=True, check=True, encoding="utf-8").stdout
     return json.loads(out)
 
 
@@ -63,7 +65,7 @@ def test_the_skill_ships_every_script():
 
 @pytest.mark.parametrize("script", all_scripts() or ["missing"])
 def test_script_passes_node_check(script):
-    r = subprocess.run(["node", "--check", str(SCRIPTS / script)], capture_output=True, text=True)
+    r = subprocess.run(["node", "--check", str(SCRIPTS / script)], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
 
 
@@ -73,7 +75,7 @@ def test_the_plugin_names_no_project():
     hits = []
     for path in SKILL.rglob("*"):
         if path.is_file():
-            text = path.read_text(errors="ignore")
+            text = path.read_text(errors="ignore", encoding="utf-8")
             for word in PRIVATE_WORDS:
                 if word in text.lower():
                     hits.append(f"{path.relative_to(SKILL)}: {word}")
@@ -85,8 +87,8 @@ def test_masking_presets_hide_br_documents_phone_and_email(tmp_path):
     probe.write_text(
         f"import {{ maskText }} from {json.dumps((SCRIPTS / 'lib' / 'mask.mjs').as_uri())};\n"
         "const r = maskText('CPF 123.456.789-09, CNPJ 12.345.678/0001-90, +55 (11) 98765-4321, ana.silva@example.com');\n"
-        "console.log(JSON.stringify(r));\n")
-    r = subprocess.run(["node", str(probe)], capture_output=True, text=True)
+        "console.log(JSON.stringify(r));\n", encoding="utf-8")
+    r = subprocess.run(["node", str(probe)], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
     for raw in ("123.456.789-09", "12.345.678/0001-90", "98765", "ana.silva"):
@@ -109,7 +111,7 @@ def test_existing_storyboards_validate_unchanged(path, tmp_path):
 
 def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2) if not isinstance(data, str) else data)
+    path.write_text(json.dumps(data, indent=2) if not isinstance(data, str) else data, encoding="utf-8")
     return path
 
 
@@ -240,7 +242,7 @@ def toolchain():
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         return "ffmpeg/ffprobe not on PATH"
     r = subprocess.run(["node", str(SCRIPTS / "doctor.mjs"), "--json"], capture_output=True, text=True,
-                       cwd=SCRIPTS, env={**os.environ, "HOME": os.environ.get("HOME", "")})
+                       cwd=SCRIPTS, env={**os.environ, "HOME": os.environ.get("HOME", "")}, encoding="utf-8")
     try:
         report = json.loads(r.stdout)
     except ValueError:
@@ -322,7 +324,7 @@ def landscape(project):
 
 
 def test_capture_writes_the_scenes_in_the_compositor_shape(portrait):
-    cenas = json.loads((portrait / "cenas" / "cenas.json").read_text())
+    cenas = json.loads((portrait / "cenas" / "cenas.json").read_text(encoding="utf-8"))
     assert cenas["viewport"] == {"width": 390, "height": 844} and cenas["dsf"] == 2 and cenas["theme"] == "dark"
     inicio, lista = cenas["scenes"]["inicio"], cenas["scenes"]["lista"]
     assert inicio["file"] == "inicio.png" and inicio["width"] == 390 and inicio["height"] == 844
@@ -379,9 +381,9 @@ await browser.close();
 @pytest.mark.parametrize("height", [1920, 1350])
 def test_kinetic_caption_settled_highlight_covers_the_word_and_title_stays_in_the_safe_area(portrait, height, tmp_path):
     probe = tmp_path / "probe.mjs"
-    probe.write_text(PROBE % {"lib": json.dumps((SCRIPTS / "lib" / "playwright.mjs").as_uri())})
+    probe.write_text(PROBE % {"lib": json.dumps((SCRIPTS / "lib" / "playwright.mjs").as_uri())}, encoding="utf-8")
     r = subprocess.run(["node", str(probe), (portrait / ".composer" / "index.html").as_uri(), str(height)],
-                       capture_output=True, text=True, cwd=tmp_path)
+                       capture_output=True, text=True, cwd=tmp_path, encoding="utf-8")
     assert r.returncode == 0, r.stderr
     scenes = json.loads(r.stdout)
     assert [s["id"] for s in scenes] == ["gancho", "rola"]
@@ -537,13 +539,13 @@ def test_narration_maps_every_word_to_the_alignment(stub, tmp_path):
     assert headers["xi-api-key"] == FAKE_KEY and body["model_id"] == "eleven_v4" and body["language_code"] == "en"
     voice_text, words = expected_words(LANDSCAPE)
     assert body["text"] == voice_text and "seven" in voice_text
-    meta = json.loads((tmp_path / "out" / "audio" / "narracao.json").read_text())
+    meta = json.loads((tmp_path / "out" / "audio" / "narracao.json").read_text(encoding="utf-8"))
     assert meta["voiceText"] == voice_text and meta["audio"] == "narracao.mp3"
     got = [(s["id"], w["text"], w["start"], w["end"]) for s in meta["scenes"] for w in s["words"]]
     assert got == [(sid, text, a * 0.05, b * 0.05 + 0.04) for sid, text, a, b in words]
     assert meta["speechEnd"] == pytest.approx((len(voice_text) - 1) * 0.05 + 0.04)
     assert (tmp_path / "out" / "audio" / "narracao.mp3").read_bytes() == b"ID3-fake-mp3"
-    usage = json.loads((tmp_path / "out" / "audio" / "consumo.json").read_text())
+    usage = json.loads((tmp_path / "out" / "audio" / "consumo.json").read_text(encoding="utf-8"))
     assert usage["totalCharacters"] == len(voice_text) and usage["totalCost"] == round(len(voice_text) * 0.4)
     assert not leaked(tmp_path / "out", r.stdout, r.stderr)
 
@@ -595,8 +597,8 @@ def test_capture_refuses_a_host_that_is_not_local_nor_listed(tmp_path):
         "    ['https://app.acme.example', []], ['https://staging.acme.example', ['staging.acme.example']]]) {\n"
         "  try { assertCaptureHost(url, { captureHosts: hosts }); out.push('ok'); } catch (e) { out.push(e.message); }\n"
         "}\n"
-        "console.log(JSON.stringify(out));\n")
-    r = subprocess.run(["node", str(probe)], capture_output=True, text=True)
+        "console.log(JSON.stringify(out));\n", encoding="utf-8")
+    r = subprocess.run(["node", str(probe)], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
     local, sub, prod, staging = json.loads(r.stdout)
     assert (local, sub, staging) == ("ok", "ok", "ok")

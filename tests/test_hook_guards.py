@@ -25,7 +25,7 @@ def run(script, payload, env=None):
     full_env.pop("KEEL_ALLOW_APP_SESSIONS", None)
     full_env.update(env or {})
     result = subprocess.run([sys.executable, str(SCRIPTS / script)], input=stdin, capture_output=True, text=True,
-                            env=full_env, timeout=30)
+                            env=full_env, timeout=30, encoding="utf-8")
     out = result.stdout.strip()
     decision = json.loads(out)["hookSpecificOutput"] if out else None
     return result.returncode, decision, out
@@ -78,7 +78,7 @@ def test_gate_asks_on_a_second_pass(tmp_path):
     transcript = tmp_path / "t.jsonl"
     first = {"type": "tool_use", "id": "a1", "name": "Agent",
              "input": {"subagent_type": "keel:critical-review", "prompt": BRIEFING, "description": "first"}}
-    transcript.write_text(json.dumps({"message": {"content": [first]}}) + "\n")
+    transcript.write_text(json.dumps({"message": {"content": [first]}}) + "\n", encoding="utf-8")
     payload = dict(agent_call(), transcript_path=str(transcript), tool_use_id="a2")
     code, decision, _ = run(GATE, payload)
     assert code == 0 and decision["permissionDecision"] == "ask"

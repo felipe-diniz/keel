@@ -90,7 +90,7 @@ class Options:
 
 
 def git(root, *args):
-    result = subprocess.run(["git", "-C", root] + list(args), capture_output=True, text=True)
+    result = subprocess.run(["git", "-C", root] + list(args), capture_output=True, encoding="utf-8", errors="replace")
     return result.stdout if result.returncode == 0 else None
 
 
@@ -122,7 +122,7 @@ def sandbox(options):
 def run(command, root, env=None, timeout=None):
     """Runs in its own process group so a timeout kills the test runners it started too."""
     process = subprocess.Popen(command, cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               text=True, start_new_session=True)
+                               text=True, start_new_session=True, encoding="utf-8", errors="replace")
     try:
         output, _ = process.communicate(timeout=timeout)
         return process.returncode, output
@@ -165,7 +165,7 @@ def run_tool(tool, lcov, args, root, prefix, timeout=None):
 def merged_lcov(root, paths):
     target = os.path.join(root, ".metrics", "keel", "coverage", "merged.lcov")
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    with open(target, "w", encoding="utf-8") as out:
+    with open(target, "w", encoding="utf-8", newline="\n") as out:
         for path in paths:
             if os.path.isfile(path):
                 with open(path, encoding="utf-8") as handle:
@@ -413,4 +413,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # UTF-8 and LF, as Claude Code; not a Windows pipe
+        stream.reconfigure(encoding="utf-8", newline="\n")
     sys.exit(main(sys.argv[1:]))

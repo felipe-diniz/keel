@@ -29,7 +29,8 @@ NOT_CONFIGS = ["src/app.ts", "package.json", "README.md", "src/eslint-helpers.ts
 
 def run(payload):
     stdin = payload if isinstance(payload, str) else json.dumps(payload)
-    result = subprocess.run([sys.executable, str(SCRIPT)], input=stdin, capture_output=True, text=True, timeout=30)
+    result = subprocess.run([sys.executable, str(SCRIPT)], input=stdin, capture_output=True, timeout=30,
+                            encoding="utf-8")
     out = result.stdout.strip()
     return result.returncode, (json.loads(out)["hookSpecificOutput"] if out else None)
 
@@ -43,7 +44,7 @@ def edit(path, cwd):
 def test_config_edit_brings_the_reminder(tmp_path, name):
     target = tmp_path / "packages" / "app" / name
     target.parent.mkdir(parents=True)
-    target.write_text("{}\n")
+    target.write_text("{}\n", encoding="utf-8")
     code, out = run(edit(str(target), tmp_path))
     assert code == 0 and out and out["hookEventName"] == "PostToolUse", name
     text = out["additionalContext"]
@@ -55,7 +56,7 @@ def test_config_edit_brings_the_reminder(tmp_path, name):
 def test_other_files_get_nothing(tmp_path, name):
     target = tmp_path / name
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text("x\n")
+    target.write_text("x\n", encoding="utf-8")
     code, out = run(edit(str(target), tmp_path))
     assert code == 0 and out is None, name
 

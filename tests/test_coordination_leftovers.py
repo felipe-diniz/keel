@@ -13,7 +13,7 @@ DAY = 86400
 
 
 def git(cwd, *args):
-    return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False)
+    return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False, encoding="utf-8")
 
 
 def age(path, days):
@@ -25,7 +25,7 @@ def age(path, days):
 def repo(tmp_path):
     checkout = tmp_path / "proj"
     git(tmp_path, "init", "-q", "-b", "main", str(checkout))
-    (checkout / "a.txt").write_text("a\n")
+    (checkout / "a.txt").write_text("a\n", encoding="utf-8")
     git(checkout, "add", "a.txt")
     git(checkout, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "a")
     return checkout
@@ -66,11 +66,11 @@ def state_with(tmp_path, queue_text):
     (state / "logs" / "pfx-big").mkdir(parents=True)
     (state / "logs" / "pfx-big" / "film.bin").write_bytes(b"x" * (sweep.HELD_BYTES + 1))
     (state / "logs" / "pfx-small").mkdir()
-    (state / "logs" / "pfx-small" / "a.log").write_text("x")
+    (state / "logs" / "pfx-small" / "a.log").write_text("x", encoding="utf-8")
     for path in (state / "logs" / "pfx-big" / "film.bin", state / "logs" / "pfx-big", state / "logs" / "pfx-small" /
                  "a.log", state / "logs" / "pfx-small"):
         age(path, 10)
-    (state / "queue.md").write_text(queue_text)
+    (state / "queue.md").write_text(queue_text, encoding="utf-8")
     return root, state
 
 
