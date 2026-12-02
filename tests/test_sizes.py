@@ -1,9 +1,14 @@
 """Size caps of what enters the context, and the index of each skill's references."""
+import json
+import os
 import re
+import shutil
+import subprocess
+import sys
 
 import pytest
 
-from conftest import PLUGIN
+from conftest import PLUGIN, SCRIPTS
 
 SKILLS = PLUGIN / "skills"
 
@@ -23,6 +28,12 @@ CAPS = {
     "skills/showcase/SKILL.md": 6_000,
 }
 DESCRIPTION_CAP = 520
+# Every description loads in every session (the skill and agent lists), so each has a cap and the set has a total.
+AGENT_DESCRIPTION_CAP = 540
+SKILL_DESCRIPTIONS_TOTAL = 4_000
+AGENT_DESCRIPTIONS_TOTAL = 1_900
+# characters keel's SessionStart hooks print on a fresh project (rules.md, the notices); measured at 3.9.0 plus margin.
+SESSION_START_CAP = 9_800
 REFERENCE_CAP = 16_384
 
 
@@ -72,3 +83,44 @@ def test_every_relative_link_resolves(doc):
     targets = re.findall(r"\]\(([^)#\s]+\.md)(?:#[^)]*)?\)", path.read_text())
     broken = [t for t in targets if "://" not in t and not (path.parent / t).resolve().is_file()]
     assert not broken, f"{doc}: broken links {broken}"
+
+
+@pytest.mark.parametrize("agent", sorted(p.stem for p in (PLUGIN / "agents").glob("*.md")))
+def test_agent_description_is_short(agent):
+    description = frontmatter(PLUGIN / "agents" / (agent + ".md"))["description"]
+    assert len(description) <= AGENT_DESCRIPTION_CAP, f"{agent}: {len(description)} chars"
+
+
+def test_descriptions_together_stay_under_their_totals():
+    skills = sum(len(frontmatter(p)["description"]) for p in SKILLS.glob("*/SKILL.md"))
+    agents = sum(len(frontmatter(p)["description"]) for p in (PLUGIN / "agents").glob("*.md"))
+    assert skills <= SKILL_DESCRIPTIONS_TOTAL, f"skills: {skills}"
+    assert agents <= AGENT_DESCRIPTIONS_TOTAL, f"agents: {agents}"
+
+
+def test_session_start_text_is_capped(tmp_path):
+    """Every SessionStart hook, run as Claude Code runs it, on a fresh repo with a temporary home and no `claude`."""
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    path_dirs = [d for d in os.environ.get("PATH", "").split(os.pathsep)
+                 if d and not any(os.path.isfile(os.path.join(d, name)) for name in ("claude", "claude.exe"))]
+    env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), PATH=os.pathsep.join(path_dirs),
+               CLAUDE_PLUGIN_ROOT=str(PLUGIN), KEEL_PYTHON=sys.executable)
+    env.pop("CLAUDE_CONFIG_DIR", None)
+    payload = json.dumps({"cwd": str(repo), "source": "startup", "session_id": "s", "hook_event_name": "SessionStart"})
+    hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())["hooks"]["SessionStart"]
+    sh = shutil.which("sh") or shutil.which("bash")
+    total = 0
+    for group in hooks:
+        for hook in group["hooks"]:
+            script, *args = hook["command"].split(" ", 2)[2].split()
+            command = [sh, str(SCRIPTS / "run-python.sh").replace(os.sep, "/"), script, *args] if sh else \
+                [sys.executable, str(SCRIPTS / script), *args]
+            result = subprocess.run(command, input=payload, capture_output=True, text=True, cwd=str(repo), env=env,
+                                    timeout=60)
+            assert result.returncode == 0, (script, result.stderr)
+            total += len(result.stdout)
+    assert total <= SESSION_START_CAP, f"SessionStart prints {total} characters"

@@ -1,0 +1,38 @@
+# The pytest suite and every script's --self-test, on Linux and on Windows (where `python3` is usually missing and the
+# hooks run through Git Bash). Actions are pinned to a full commit SHA.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - name: git identity for the tests' temporary repos
+        run: git config --global user.name ci && git config --global user.email ci@example.invalid
+      - name: pytest
+        run: uv run --python 3.12 --with pytest pytest -q tests
+      - name: self-tests
+        run: |
+          status=0
+          for script in plugins/keel/scripts/*.py; do
+            grep -q -- '--self-test' "$script" || continue
+            echo "== $script"
+            uv run --python 3.12 python "$script" --self-test || status=1
+          done
+          exit $status
