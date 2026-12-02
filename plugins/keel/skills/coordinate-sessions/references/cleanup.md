@@ -6,7 +6,7 @@ file the owner still needs could expire.
 ## The close, at once
 
 ```bash
-python3 <SKILL_DIR>/../../scripts/coordination-sweep.py --close <name> --state "$D" --checkout "$CHECKOUT" --sha <shas> --dry-run
+sh <SKILL_DIR>/../../scripts/run-python.sh coordination-sweep.py --close <name> --state "$D" --checkout "$CHECKOUT" --sha <shas> --dry-run
 ```
 
 Then the same line without `--dry-run`. In a stacked round the close waits for the green gate

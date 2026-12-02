@@ -4,7 +4,8 @@ Read when opening or resuming a front, when a session is born wrong (effort, wor
 before changing the launch command.
 
 - **`--add-dir` is variadic:** always follow it with another option, or it swallows the prompt as a directory. It grants
-  the session access to `$D` (HANDOFF and logs).
+  the session access to `$D` (HANDOFF and logs). `$D` in the checkout is covered by the repo's workspace trust, so it
+  asks nothing; a folder outside the repo (the old `~/.claude/coordination/<slug>/`) asks to trust it again on launch.
 - **The lean profile goes on every launch, `--resume` included** (`--settings "$P"`): it removes from the background
   session what it never uses and would be reread on every call — Artifact, Workflow, ReportFindings, ScheduleWakeup,
   NotebookEdit, AskUserQuestion, the claude.ai connectors and the built-in skills in the listing. Measured: the baseline

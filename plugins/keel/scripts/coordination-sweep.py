@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """SessionStart: removes what the coordination of background sessions leaves behind, so nobody has to remember.
 
-In every `~/.claude/coordination/<project>/`:
+In the checkout's state, `<main checkout>/.claude/coordination-local/`, and in every old
+`~/.claude/coordination/<project>/` (the old folder of the session's checkout moves into the new one first, when no
+live session may use it: coordination-state.py; while both folders exist, neither is swept):
 - `logs/<session>/` and `logs/<session>.prompt.md`: after 3 days without a change;
 - `handoff/<session>.md` (not `coordinator.md`) and `prompts/<front>.md` (not the shared `_*.md`): after 14 days;
 - `queue-archive/*.md`: after 90 days.
@@ -32,7 +34,7 @@ list.
 Usage: no argument runs the sweep; `--self-test` runs the scenarios in a temporary home.
 """
 import datetime
-import glob
+import importlib.util
 import json
 import os
 import re
@@ -49,35 +51,34 @@ ARCHIVE_DAYS = 90
 BACKUP_REFS = "refs/keel/backup/"
 BACKUP_DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})-")
 PROMPT_SUFFIX = ".prompt.md"
-# The coordination skill writes to this literal path, whatever CLAUDE_CONFIG_DIR says.
+# The old default of the coordination state, still swept while it holds a project's folder.
 STATE_ROOT = "~/.claude/coordination"
 OPEN_STATE = ("queue.md", "window.md", os.path.join("handoff", "coordinator.md"),
               "fila.md", "janela.md", os.path.join("handoff", "coordenadora.md"))
 
 
-def claude_binary():
-    found = shutil.which("claude")
-    if found:
-        return found
-    candidates = [os.path.expanduser("~/.local/bin/claude")]
-    candidates += sorted(glob.glob(os.path.expanduser(
-        "~/.vscode*/extensions/anthropic.claude-code-*/resources/native-binary/claude")))[-1:]
-    return next((path for path in candidates if os.path.isfile(path)), None)
+def load_state_module():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "coordination-state.py")
+    spec = importlib.util.spec_from_file_location("coordination_state", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+coordination_state = load_state_module()
+claude_binary = coordination_state.claude_binary
+
+
+def names_of(agents):
+    """The names of the live sessions, or None when the list couldn't be read."""
+    if agents is None:
+        return None
+    return {item["name"] for item in agents if isinstance(item.get("name"), str)}
 
 
 def live_names():
     """The names of the sessions alive on this machine, or None when the list can't be read."""
-    binary = claude_binary()
-    if not binary:
-        return None
-    try:
-        result = subprocess.run([binary, "agents", "--json"], capture_output=True, text=True, timeout=8)
-        sessions = json.loads(result.stdout) if result.returncode == 0 else None
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return None
-    if not isinstance(sessions, list):
-        return None
-    return {item["name"] for item in sessions if isinstance(item, dict) and isinstance(item.get("name"), str)}
+    return names_of(coordination_state.live_agents())
 
 
 def newest_change(path):
@@ -156,35 +157,42 @@ def candidates(state):
                 yield path, folder + "/" + name, owner(path), days
 
 
-def sweep_state(root, live, now, held=None):
+def sweep_state(root, live, now, held=None, skip=()):
     """Removes what expired under `root`; returns [(path, bytes)] of what went. `held` gathers (path, bytes) of what
-    expired but stays only because the open state cites it, from `HELD_BYTES` up."""
+    expired but stays only because the open state cites it, from `HELD_BYTES` up. `skip`: project folders left alone."""
     removed = []
     if not os.path.isdir(root) or os.path.islink(root):
         return removed
     for project in sorted(os.listdir(root)):
-        state = os.path.join(root, project)
-        if not os.path.isdir(state) or os.path.islink(state):
-            continue
-        cited = open_state(state)
-        if cited is None:
-            continue
-        for path, relative, key, days in candidates(state):
-            try:
-                if is_live(key, live) or now - newest_change(path) < days * DAY:
-                    continue
-                if relative in cited:
-                    if held is not None and (size := size_of(path)) >= HELD_BYTES:
-                        held.append((path, size))
-                    continue
-                size = size_of(path)
-                if os.path.isdir(path) and not os.path.islink(path):
-                    shutil.rmtree(path)
-                else:
-                    os.unlink(path)
-                removed.append((path, size))
-            except OSError:
-                pass
+        if os.path.join(root, project) not in skip:
+            removed += sweep_project(os.path.join(root, project), live, now, held)
+    return removed
+
+
+def sweep_project(state, live, now, held=None):
+    """The same for one project's state folder."""
+    removed = []
+    if not os.path.isdir(state) or os.path.islink(state):
+        return removed
+    cited = open_state(state)
+    if cited is None:
+        return removed
+    for path, relative, key, days in candidates(state):
+        try:
+            if is_live(key, live) or now - newest_change(path) < days * DAY:
+                continue
+            if relative in cited:
+                if held is not None and (size := size_of(path)) >= HELD_BYTES:
+                    held.append((path, size))
+                continue
+            size = size_of(path)
+            if os.path.isdir(path) and not os.path.islink(path):
+                shutil.rmtree(path)
+            else:
+                os.unlink(path)
+            removed.append((path, size))
+        except OSError:
+            pass
     return removed
 
 
@@ -192,9 +200,10 @@ HELD_BYTES = 50 * 1048576
 QUEUE_CAP_BYTES = 12 * 1024
 
 
-def held_warning(held, root):
+def held_warning(held, root, states=()):
     """A warning for the heavy entries that only a citation keeps, and for a `queue.md` grown past its cap: a diary
-    left in it keeps citing the logs of closed fronts, and they never expire."""
+    left in it keeps citing the logs of closed fronts, and they never expire. `states` are (label, folder) of state
+    folders outside `root` (the checkout's)."""
     lines = []
     if held:
         megabytes = sum(size for _, size in held) / 1048576
@@ -203,17 +212,19 @@ def held_warning(held, root):
         lines.append("keel: {:.0f} MB kept past their age only because queue.md, window.md or the coordinator's "
                      "handoff cite them: {}. When the item that needs them closed, move its lines to queue-archive/ "
                      "and they expire.".format(megabytes, shown))
+    folders = list(states)
     if os.path.isdir(root) and not os.path.islink(root):
-        for project in sorted(os.listdir(root)):
-            for name in ("queue.md", "fila.md"):
-                path = os.path.join(root, project, name)
-                try:
-                    size = os.path.getsize(path)
-                except OSError:
-                    continue
-                if size > QUEUE_CAP_BYTES:
-                    lines.append("keel: {}/{} is {:.0f} KB, past its ~8 KB cap: it holds only what is open; move the "
-                                 "closed diary to queue-archive/.".format(project, name, size / 1024))
+        folders = [(project, os.path.join(root, project)) for project in sorted(os.listdir(root))
+                   if not os.path.islink(os.path.join(root, project))] + folders
+    for label, folder in folders:
+        for name in ("queue.md", "fila.md"):
+            try:
+                size = os.path.getsize(os.path.join(folder, name))
+            except OSError:
+                continue
+            if size > QUEUE_CAP_BYTES:
+                lines.append("keel: {}/{} is {:.0f} KB, past its ~8 KB cap: it holds only what is open; move the "
+                             "closed diary to queue-archive/.".format(label, name, size / 1024))
     return "".join(line + "\n" for line in lines)
 
 
@@ -294,7 +305,7 @@ def report(files, refs):
     parts = []
     if files:
         megabytes = sum(size for _, size in files) / 1048576
-        parts.append("{} expired item(s) from ~/.claude/coordination ({:.1f} MB)".format(len(files), megabytes))
+        parts.append("{} expired item(s) from the coordination state ({:.1f} MB)".format(len(files), megabytes))
     if refs:
         parts.append("{} expired safety ref(s) under {}".format(len(refs), BACKUP_REFS))
     return "keel sweep: removed " + " and ".join(parts) + ".\n"
@@ -696,9 +707,10 @@ def close(argv):
 UNREGISTERED_SHOWN = 5
 
 
-def unregistered_changes(cwd, state_root):
+def unregistered_changes(cwd, state):
     """A warning when the checkout holds tracked changes that the coordination's open state does not cite.
 
+    Only in the main checkout: a front's worktree keeps its progress in its HANDOFF, never in the coordinator's queue.
     Main-session work interrupted by a newer request lives only in the conversation, and the compaction summary can drop
     it: the change stays in the tree with nobody to finish it. Citing the path in `queue.md` (or the coordinator's
     handoff), as paused work or as the owner's WIP, silences it.
@@ -708,8 +720,10 @@ def unregistered_changes(cwd, state_root):
         if top.returncode != 0:
             return ""
         checkout = top.stdout.strip()
-        state = os.path.join(state_root, os.path.basename(checkout))
-        if not any(os.path.isfile(os.path.join(state, name)) for name in ("queue.md", "fila.md")):
+        main = coordination_state.main_checkout(cwd)
+        if main and os.path.realpath(checkout) != os.path.realpath(main):
+            return ""
+        if not state or not any(os.path.isfile(os.path.join(state, name)) for name in ("queue.md", "fila.md")):
             return ""
         text = open_state(state)
         paths = dirty_paths(checkout, tracked_only=True)
@@ -737,16 +751,33 @@ def main(argv=None):
         return 0
     try:
         try:
-            cwd = json.load(sys.stdin).get("cwd") or os.getcwd()
-        except (ValueError, AttributeError):
-            cwd = os.getcwd()
-        live, held, now = live_names(), [], time.time()
-        files = sweep_state(os.path.expanduser(STATE_ROOT), live, now, held)
+            payload = json.load(sys.stdin)
+            payload = payload if isinstance(payload, dict) else {}
+        except ValueError:
+            payload = {}
+        cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else os.getcwd()
+        agents = coordination_state.live_agents()
+        live, held, now, root = names_of(agents), [], time.time(), os.path.expanduser(STATE_ROOT)
+        jobs = os.path.expanduser(os.path.join("~", ".claude", "jobs"))
+        sys.stdout.write(coordination_state.migrate(cwd, agents, jobs, payload.get("session_id")))
+        state = coordination_state.resolve(cwd)
+        own = [] if not state or os.path.dirname(os.path.realpath(state)) == os.path.realpath(root) else [state]
+        checkout = coordination_state.main_checkout(cwd)
+        old = coordination_state.legacy_dir(checkout) if checkout else None
+        both = bool(old and os.path.isdir(old) and not os.path.islink(old) and
+                    os.path.isdir(os.path.join(checkout, coordination_state.NEW_DIR)))
+        # While both folders exist, each one's open state may cite what the other holds: neither is swept.
+        if both:
+            own = []
+        files = sweep_state(root, live, now, held, skip={old} if both else ())
+        for folder in own:
+            files += sweep_project(folder, live, now, held)
         refs = sweep_repo(cwd, datetime.date.today())
         sys.stdout.write(report(files, refs))
-        sys.stdout.write(held_warning(held, os.path.expanduser(STATE_ROOT)))
+        sys.stdout.write(held_warning(held, root, [(os.path.relpath(f, os.path.dirname(os.path.dirname(f))), f)
+                                                  for f in own]))
         sys.stdout.write(orphan_worktrees(cwd, live, now))
-        sys.stdout.write(unregistered_changes(cwd, os.path.expanduser(STATE_ROOT)))
+        sys.stdout.write(unregistered_changes(cwd, state))
     except Exception:
         pass
 

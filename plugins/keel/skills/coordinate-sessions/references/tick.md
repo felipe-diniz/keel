@@ -23,7 +23,7 @@ When it launches the first front (and after a `/clear` or a relay, with a front 
 prompt, every `<...>` replaced by the literal value:
 
 ```text
-keel tick: run `python3 <SKILL_DIR>/../../scripts/coordination-tick.py --self <COORDINATOR-NAME> --checkout <CHECKOUT> --state <D>` (if that path is gone after an update, the newest ~/.claude/plugins/cache/*/keel/*/scripts/coordination-tick.py). By its one line: "stop" -> CronList and CronDelete this tick; "wake <name>" -> SendMessage <name> "the usage limit has reset; continue the interrupted step"; "asks <name>" -> read the request in `claude logs <name>`, run it yourself if it is safe and within the front's scope (then SendMessage <name> that it is done) or tell the owner to answer it; "self" -> continue your interrupted step from handoff/coordinator.md; otherwise reply only "ok". No other tool call.
+keel tick: run `sh <SKILL_DIR>/../../scripts/run-python.sh coordination-tick.py --self <COORDINATOR-NAME> --checkout <CHECKOUT> --state <D>` (if that path is gone after an update, the newest ~/.claude/plugins/cache/*/keel/*/scripts/run-python.sh). By its one line: "stop" -> CronList and CronDelete this tick; "wake <name>" -> SendMessage <name> "the usage limit has reset; continue the interrupted step"; "asks <name>" -> read the request in `claude logs <name>`, run it yourself if it is safe and within the front's scope (then SendMessage <name> that it is done) or tell the owner to answer it; "self" -> continue your interrupted step from handoff/coordinator.md; otherwise reply only "ok". No other tool call.
 ```
 
 Use 30 minutes, not 50 or 60: cron cannot express a 50-minute period, a 60-minute gap leaves no margin over the TTL,

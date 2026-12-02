@@ -1,6 +1,34 @@
 # The coordination state (`$D`)
 
-Read when writing to `queue.md`, `window.md` or the checkpoint, when closing a delivery, or when the state grows.
+Read when writing to `queue.md`, `window.md` or the checkpoint, when closing a delivery, when the state grows, or when
+`$D` is in the old place or asks to trust a folder.
+
+## Where it lives
+
+`$D` is `<main checkout>/.claude/coordination-local/`, ignored by its own `.gitignore` (`*`; the project's
+`.gitignore` is never edited), next to the versioned profile folder `.claude/coordination/`. Inside the repo, the
+workspace trust covers it: `--add-dir "$D"` asks nothing, on any system; a worktree resolves to the same folder.
+`coordination-state.py --state-dir --checkout "$CHECKOUT"` prints it (SKILL §0). `git clean -x` in the checkout would
+delete it, as it would `.claude/worktrees/`.
+
+The old default, `~/.claude/coordination/<checkout name>/`, sat outside every repo and asked to trust it again on each
+launch (on Windows, every time). It keeps working: while it exists and the new folder does not, it is `$D`. The
+SessionStart sweep moves it in when no live session may use it (a background session launched with `--add-dir` on it,
+or another live session working in this checkout); otherwise it warns once and both stay readable. With no new folder,
+the move is one atomic rename: `$D` switches only once everything is there. Into a new folder that already holds
+files, it goes file by file and never overwrites; a file both hold with different content stops the whole move (both
+listed, nothing moved), an identical one counts as moved. While both folders exist, neither is swept, since each one's
+open state may cite what the other holds. On another disk the sweep does not copy (a big state could outlast the hook):
+it says to run `coordination-state.py --migrate`, which copies to a staging folder, checks it and renames it into
+place. Nothing is deleted except an old file already identical in the new folder; the emptied old folder becomes a
+link to the new one where the system allows it. An old folder under another name moves with
+`coordination-state.py --migrate --from <old dir> --checkout "$CHECKOUT"`.
+
+What else a coordinator or a front touches outside the repo, none of it passed by `--add-dir`, so none asks for trust:
+the plugin's own files (`--settings "$P"`, the skill's references and scripts, read in place), the job's scratch
+(`$CLAUDE_JOB_DIR/tmp`), the auto memory and the transcripts under `~/.claude/projects/`, the jobs' state under
+`~/.claude/jobs/` (read by the tick and the close) and `claude agents`. Files for the owner go where the owner's
+instructions say (a permission, not a trust prompt).
 
 | Path | What it is | Cap | Removed by the sweep |
 |---|---|---|---|

@@ -43,9 +43,10 @@ def claude_binary():
     found = shutil.which("claude")
     if found:
         return found
-    local = os.path.expanduser("~/.local/bin/claude")
-    if os.path.exists(local):
-        return local
+    for name in ("claude", "claude.exe"):
+        local = os.path.expanduser(os.path.join("~", ".local", "bin", name))
+        if os.path.exists(local):
+            return local
     hits = sorted(glob.glob(os.path.expanduser(
         "~/.vscode*/extensions/anthropic.claude-code-*/resources/native-binary/claude")))
     return hits[-1] if hits else "claude"

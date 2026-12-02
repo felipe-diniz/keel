@@ -9,6 +9,8 @@ import pytest
 from conftest import load_script
 
 tick = load_script("coordination-tick.py")
+# The fake `claude` launcher below is a shebang script, which Windows can't spawn.
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="fake executables are POSIX scripts")
 
 NOW = 1_800_000_000
 CHECKOUT = "/work/repo"

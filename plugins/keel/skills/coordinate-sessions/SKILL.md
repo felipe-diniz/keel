@@ -12,8 +12,10 @@ commit.
 
 ## 0. The project
 
-- **Checkout and name:** `CHECKOUT=$(git rev-parse --show-toplevel)`, `SLUG=$(basename "$CHECKOUT")`.
-- **Coordination state**, outside the repo: `D=~/.claude/coordination/$SLUG/` ([references/state.md](references/state.md)).
+- **Checkout:** `CHECKOUT=$(git rev-parse --show-toplevel)`.
+- **Coordination state**, in the checkout, ignored by git and covered by its trust:
+  `D=$(sh "${CLAUDE_SKILL_DIR}/../../scripts/run-python.sh" coordination-state.py --state-dir --checkout "$CHECKOUT")`
+  ([references/state.md](references/state.md)).
 - **Project profile** (`profile.md`: name prefix, branch, single resources, focused and integration-gate commands,
   commit/push/PR, deploy list, what is forbidden in production, where debt goes) and **session rules** (`session.md`,
   the block after the footer in every prompt). Use the first folder that has both (`P_DIR`):
@@ -30,7 +32,7 @@ another project.
 ## 1. Main session first; a session only for a front
 
 **The default is the main session.** A `--bg` session costs the context baseline, the prompt, the skills, the gate and
-the coordinator's messages: for short work it is more expensive and slower than doing it here.
+the messages: for short work it is dearer and slower than doing it here.
 
 | The work | Goes to |
 |---|---|
@@ -42,11 +44,11 @@ the coordinator's messages: for short work it is more expensive and slower than 
 - **A request that interrupts main-session work:** before switching, the paused work goes to `queue.md` (files, what
   is left, the approval) or to a `--bg` session. Compaction drops it; the sweep warns about an uncited checkout file.
 
-- Never open a session to answer a question, fix a review finding, run a test or adjust a front that already closed:
-  do it in the main session.
-- In doubt between a session and the main session, the main session.
-- A front never goes to a subagent: it dies with its answer and has no gate of its own. Agent teams do not isolate the
-  worktree nor resume: they do not replace `--bg` sessions.
+- Never a session for a question, a review finding, a test run or a closed front's tweak. In doubt, the main session.
+- Never the desktop app's session tools (start or hand off a session): they skip the lean profile, the worktree and the
+  footer, and a keel hook denies them (owner's opt-out: `KEEL_ALLOW_APP_SESSIONS=1`).
+- A front never goes to a subagent: it dies with its answer and has no gate of its own. Agent teams neither isolate the
+  worktree nor resume.
 
 ## 2. Launch, talk, resume, stop
 
@@ -71,7 +73,7 @@ git -C "$CHECKOUT" worktree add --detach "$CHECKOUT/.claude/worktrees/<name>" <r
 - **Talking:** `SendMessage` to the NAME. A message wakes the session and rereads its whole context: send only
   resource, decision and resume. Progress goes to the HANDOFF.
 - **Knowing when it ended:** `SendMessage` with `notify_when_idle: true` when launching or resuming (once, expires in
-  12 h). Cron only as a net, every 60 min.
+  12 h); the tick (§8) is the net.
 - **Closed, stop it and close it:** after the final report and the checked commit, `"$C" stop <id>` and the close
   ([references/cleanup.md](references/cleanup.md)).
 - **New front, new session:** `--resume` is only to continue the SAME front.
@@ -79,8 +81,7 @@ git -C "$CHECKOUT" worktree add --detach "$CHECKOUT/.claude/worktrees/<name>" <r
 ## 3. State
 
 `queue.md` (only what is open), `window.md` (only the resource table), `prompts/`, `logs/`, `handoff/`, with caps and
-ages: [references/state.md](references/state.md). Each front is closed at once with `coordination-sweep.py --close`
-([references/cleanup.md](references/cleanup.md)).
+ages: [references/state.md](references/state.md).
 
 ## 4. A session's prompt
 
@@ -89,7 +90,7 @@ cat "$D/prompts/<front>.md" ${CLAUDE_SKILL_DIR}/templates/footer.md "$P_DIR/sess
 ```
 
 Replace `<COORDINATOR-NAME>` and `<COORDINATOR-ID>` (your name and full sessionId as `agents --json` shows them right
-before the launch: in the desktop app the name is the session title, which the app can change; rename it back),
+before the launch; in the desktop app the name is the session title, which the app may change),
 `<SESSION-NAME>`, `<D>`, `<SKILL_DIR>` (= `${CLAUDE_SKILL_DIR}`) and the `<...>` of the front part, which follows [templates/front.md](templates/front.md):
 
 1. The owner's request **in their words**, with the date, and their literal decision or approval with scope.
