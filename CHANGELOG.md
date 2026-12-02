@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.9.2 — 2026-12-02
+
+- **`/keel:memory` backs up across drives on Windows.** The backup placed each file under its path relative to the filesystem root, and `os.path.relpath` raises when the auto memory sits on another drive than the current one (`C:` vs `D:`). The drive now becomes a folder in the backup (`C/Users/...`), and a UNC share one folder (`server_share/...`).
+- The sweep's self-test skips its symlink-age case where the system cannot set a link's own time (Windows), instead of crashing.
+
 ## 3.9.1 - 2026-12-02
 
 The first Windows CI run of 3.9.0 failed 16 tests; these are the fixes, most of them real product bugs on Windows.

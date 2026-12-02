@@ -831,8 +831,10 @@ def self_test():
         age_dir(os.path.join(logs, "proj-touched"), 10)
         outside = os.path.join(sandbox, "outside.txt")
         put(outside, 30)
-        os.symlink(outside, os.path.join(logs, "link.log"))
-        os.utime(os.path.join(logs, "link.log"), (now - 30 * DAY,) * 2, follow_symlinks=False)
+        link_ages = os.utime in os.supports_follow_symlinks
+        if link_ages:
+            os.symlink(outside, os.path.join(logs, "link.log"))
+            os.utime(os.path.join(logs, "link.log"), (now - 30 * DAY,) * 2, follow_symlinks=False)
 
         put(os.path.join(handoff, "coordinator.md"), 60)
         put(os.path.join(handoff, "proj-old.md"), 20)
@@ -860,7 +862,8 @@ def self_test():
         check("logs: live session stays at any age", os.path.isdir(os.path.join(logs, "proj-live"))
               and os.path.isfile(os.path.join(logs, "proj-live.prompt.md")))
         check("logs: a fresh file inside keeps the dir", os.path.isdir(os.path.join(logs, "proj-touched")))
-        check("logs: a link goes, its target stays", "logs/link.log" in removed and os.path.isfile(outside))
+        if link_ages:
+            check("logs: a link goes, its target stays", "logs/link.log" in removed and os.path.isfile(outside))
         check("handoff: coordinator stays, old goes, recent stays",
               os.path.isfile(os.path.join(handoff, "coordinator.md")) and "handoff/proj-old.md" in removed
               and os.path.isfile(os.path.join(handoff, "proj-week.md")))

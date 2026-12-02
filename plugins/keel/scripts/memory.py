@@ -474,8 +474,16 @@ def plan(state):
     return steps, blockers, notes
 
 
+def backup_relative(path):
+    """The path's place inside a backup: the absolute path without its root, with the drive as a folder on Windows.
+    `os.path.relpath` from the root raises when the path is on another drive than the current one (C: vs D:)."""
+    drive, rest = os.path.splitdrive(os.path.abspath(path))
+    folder = re.sub(r"[:\\/]+", "_", drive).strip("_")
+    return os.path.join(folder, rest.lstrip("\\/")) if folder else rest.lstrip("\\/")
+
+
 def backup_copy(path, backup):
-    destination = os.path.join(backup, os.path.relpath(path, os.path.abspath(os.sep)))
+    destination = os.path.join(backup, backup_relative(path))
     # The first copy in a run is the state before it: a later step on the same path doesn't replace it.
     if os.path.lexists(destination):
         return
@@ -869,7 +877,7 @@ def self_test():
         return auto_memory_dir(root)[0]
 
     def saved_copy(backup, path):
-        return os.path.join(backup or "", os.path.relpath(path, os.path.abspath(os.sep)))
+        return os.path.join(backup or "", backup_relative(path))
 
     def raises(action):
         try:
