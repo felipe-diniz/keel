@@ -32,6 +32,9 @@ import unicodedata
 INDEX = "MEMORY.md"
 # Claude Code cuts each hook output at 10,000 characters; the margin covers the notices.
 OUTPUT_LIMIT = 9600
+# What Claude Code loads of the auto memory index.
+INDEX_LINES = 200
+INDEX_BYTES = 25_000
 DECLINED = ".keel-memory-declined"
 CLAUDE_MD_FILES = ("CLAUDE.md", os.path.join(".claude", "CLAUDE.md"), "CLAUDE.local.md")
 INDEX_IMPORT = re.compile(r"^[ \t]*@\S*memory/(?:\S+/)?MEMORY\.md[ \t]*$")
@@ -688,12 +691,30 @@ def unlinked_reason(state):
     return "its folder was not found"
 
 
+def index_warning(state):
+    """Claude Code loads only the first 200 lines or 25 KB of the auto memory index; the rest never reaches it."""
+    text = read(os.path.join(state["auto_dir"], INDEX)) if state["auto_dir"] and not state["off"] else None
+    lines, size = (text.count("\n") + (not text.endswith("\n")), len(text.encode("utf-8"))) if text else (0, 0)
+    if lines <= INDEX_LINES and size <= INDEX_BYTES:
+        return ""
+    return ("keel: your memory index ({}) has {} lines and {:.0f} KB; Claude Code loads only its first {} lines or "
+            "25 KB, so the rest never reaches the agent. Tell the user, and trim it: one short line per memory, the detail in "
+            "the memory files, closed items out.\n").format(os.path.join(state["auto_dir"], INDEX), lines, size / 1024,
+                                                           INDEX_LINES)
+
+
 def hook_output(cwd, source):
     root = main_root(cwd)
     if not root:
         return ""
     state = analyze(root)
     startup = source in ("startup", "clear")
+    warning = index_warning(state) if startup else ""
+    return warning + memory_context(state, startup, OUTPUT_LIMIT - len(warning))
+
+
+def memory_context(state, startup, limit):
+    root = state["root"]
     if state["layout"] == "none":
         if startup and state["auto_files"] and not state["declined"]:
             return SUGGEST.format(what="the agent's memory in this project ({} file(s)) lives only on this machine, "
@@ -732,7 +753,7 @@ def hook_output(cwd, source):
     if startup and state["off"]:
         notices.append(SUGGEST.format(what="auto memory is turned off here, so your index doesn't load."))
     head = CONVENTION.format(own=own_line) + ("\n" + "".join(notices) if notices else "")
-    return head + others_block(state, own, OUTPUT_LIMIT - len(head))
+    return head + others_block(state, own, limit - len(head))
 
 
 def print_plan(state, steps, blockers, notes, applying):
