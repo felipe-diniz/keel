@@ -1,10 +1,10 @@
 ---
 description: Version the agent's memory in this repo, one folder per developer (.claude/memory/<dev>/), with no index loaded twice
-allowed-tools: Bash(python3 *), Bash(claude agents *)
+allowed-tools: Bash(sh *), Bash(claude agents *)
 disable-model-invocation: true
 ---
 
-1. Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/memory.py"` (add `--dev <name>` if the user gave one) and show the user the plan as it came.
+1. Run `sh "${CLAUDE_PLUGIN_ROOT}/scripts/run-python.sh" memory.py` (add `--dev <name>` if the user gave one) and show the user the plan as it came.
 2. If it says there is nothing to do, stop there. If it is blocked, say what unblocks it and stop.
 3. If the developer folder came "suggested from the git user", confirm the name with the user, the suggestion first as the recommended option. The confirmed name goes in `--dev` from here on.
 4. If the user doesn't want versioned memory in this project, run it with `--decline` and stop.

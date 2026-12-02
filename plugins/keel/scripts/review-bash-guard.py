@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""The plugin's PreToolUse (Bash) hook, which acts only inside the `critical-review` subagent (by the payload's
-`agent_type`).
+"""The plugin's PreToolUse (Bash) hook. In every session it denies skipping the repository's git hooks (`git commit
+--no-verify` or `-n`, `git push --no-verify`, `git -c core.hooksPath=...`, `git config core.hooksPath <value>`): the
+hooks are the project's checks and only the user skips them, in their own terminal. The rest acts only inside the
+`critical-review` subagent (by the payload's `agent_type`).
 
 The gate reviews and measures; it doesn't change state or start heavy work. This guard denies, with the reason, what
 the agent's rule forbids and has already cost a lot: git that changes the tree or the history (the tree is shared with
@@ -311,6 +313,171 @@ def check_command(command, depth=0):
     return None
 
 
+# --- Every session: skipping the repository's git hooks ---------------------------------------------------------------
+# `git commit --no-verify` (or `-n`, alone or bundled), `git push --no-verify`, `git -c core.hooksPath=...` and a
+# `git config` that sets or unsets core.hooksPath skip the project's own checks. Only the user decides that.
+GIT_GLOBAL_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"}
+# git commit: short options whose value is the next word or the rest of the bundle, and long ones that take a word.
+COMMIT_SHORT_VALUE = set("mFcCt")
+COMMIT_SHORT_OPTIONAL = set("Su")
+COMMIT_LONG_VALUE = {"--message", "--file", "--template", "--reuse-message", "--reedit-message", "--author", "--date",
+                     "--fixup", "--squash", "--trailer", "--cleanup", "--pathspec-from-file"}
+PUSH_LONG_VALUE = {"--push-option", "--repo", "--receive-pack", "--exec"}
+CONFIG_WRITE_FLAGS = {"--unset", "--unset-all", "--add", "--replace-all", "--rename-section", "--remove-section"}
+CONFIG_VALUE_FLAGS = {"--file", "-f", "--blob", "--type", "--default", "--comment", "--value"}
+CONFIG_SUBCOMMANDS = {"set", "unset", "get", "list", "edit", "rename-section", "remove-section"}
+CONFIG_READ_FLAGS = {"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l"}
+HOOKS_PATH = "core.hookspath"
+QUOTE = r"('[^']*'|\"(?:\\.|[^\"\\])*\")"
+# The script a shell or eval runs: `bash -c '<script>'`, `sh -lc "<script>"`, `eval '<script>'`.
+INLINE_SCRIPT = re.compile(r"(?:^|[\s;&|(])(?:\S*/)?"
+                           r"(?:(?:bash|sh|zsh|dash|fish)\s+(?:-[A-Za-z]+\s+)*?-[A-Za-z]*c[A-Za-z]*|eval)\s+" + QUOTE)
+
+
+def is_no_verify(arg):
+    """`--no-verify` or an abbreviation git accepts for it (`--no-ver` alone is ambiguous with `--no-verbose`)."""
+    return arg.startswith("--no-veri") and "--no-verify".startswith(arg)
+
+
+def commit_skips_hooks(rest):
+    index = 0
+    while index < len(rest):
+        arg = rest[index]
+        index += 1
+        if arg == "--":
+            return False
+        if arg.startswith("--"):
+            if is_no_verify(arg):
+                return True
+            if arg in COMMIT_LONG_VALUE:
+                index += 1
+            continue
+        if arg.startswith("-") and len(arg) > 1:
+            for char in arg[1:]:
+                if char == "n":
+                    return True
+                if char in COMMIT_SHORT_OPTIONAL:
+                    break
+                if char in COMMIT_SHORT_VALUE:
+                    if arg.endswith(char):
+                        index += 1
+                    break
+    return False
+
+
+def push_skips_hooks(rest):
+    index = 0
+    while index < len(rest):
+        arg = rest[index]
+        index += 1
+        if arg == "--":
+            return False
+        if is_no_verify(arg):
+            return True
+        if arg in PUSH_LONG_VALUE or arg == "-o":
+            index += 1
+    return False
+
+
+def config_sets_hooks_path(rest):
+    words, index, writes = [], 0, False
+    while index < len(rest):
+        arg = rest[index]
+        index += 1
+        if arg in CONFIG_READ_FLAGS:
+            return False
+        if arg in CONFIG_WRITE_FLAGS:
+            writes = True
+        elif arg in CONFIG_VALUE_FLAGS:
+            index += 1
+        elif not arg.startswith("-"):
+            words.append(arg)
+    if words and words[0] in CONFIG_SUBCOMMANDS:
+        sub, words = words[0], words[1:]
+        writes = writes or sub in ("set", "unset")
+        if sub not in ("set", "unset"):
+            return False
+    if not words or words[0].lower() != HOOKS_PATH:
+        return False
+    return writes or len(words) > 1
+
+
+def git_skips_hooks(args):
+    """Why this git invocation skips the repository's hooks, or None."""
+    index = 0
+    while index < len(args) and args[index].startswith("-"):
+        flag, value = args[index].partition("=")[0], args[index].partition("=")[2]
+        takes_word = flag in GIT_GLOBAL_VALUE and "=" not in args[index]
+        if takes_word and index + 1 < len(args):
+            value = args[index + 1]
+        if flag in ("-c", "--config-env") and value.lower().startswith(HOOKS_PATH):
+            return "git {} {} replaces the repository's hooks".format(flag, value)
+        index += 2 if takes_word else 1
+    if index >= len(args):
+        return None
+    sub, rest = args[index], args[index + 1:]
+    if sub == "commit" and commit_skips_hooks(rest):
+        return "git commit --no-verify (-n) skips the pre-commit and commit-msg hooks"
+    if sub == "push" and push_skips_hooks(rest):
+        return "git push --no-verify skips the pre-push hook"
+    if sub == "config" and config_sets_hooks_path(rest):
+        return "git config core.hooksPath replaces the repository's hooks"
+    return None
+
+
+def segments(command):
+    """The command's simple commands, cut at the separators outside quotes, each with its quotes intact."""
+    masked = QUOTED.sub(lambda match: "_" * len(match.group(0)), command)
+    start = 0
+    for match in SEPARATORS.finditer(masked):
+        yield command[start:match.start()]
+        start = match.end()
+    yield command[start:]
+
+
+COMMENT = re.compile(r"(?:^|\s)#")
+
+
+def shell_words(segment):
+    """The words the shell passes: quotes removed, and a `#` that starts a word ends the command, as in bash."""
+    comment = COMMENT.search(QUOTED.sub(lambda match: "_" * len(match.group(0)), segment))
+    if comment:
+        segment = segment[:comment.start()]
+    try:
+        return shlex.split(segment)
+    except ValueError:
+        return segment.split()
+
+
+def check_hook_bypass(command, depth=0):
+    command, shell_bodies = split_heredocs(command)
+    if depth < 2:
+        for body in shell_bodies:
+            reason = check_hook_bypass(body, depth + 1)
+            if reason:
+                return reason
+        for match in INLINE_SCRIPT.finditer(command):
+            reason = check_hook_bypass(match.group(1)[1:-1], depth + 1)
+            if reason:
+                return reason
+    for segment in segments(command):
+        words = unwrap(shell_words(segment))
+        if words and os.path.basename(words[0]) == "git":
+            reason = git_skips_hooks(words[1:])
+            if reason:
+                return reason
+    return None
+
+
+def decide_hook_bypass(command):
+    reason = check_hook_bypass(command)
+    if not reason:
+        return None
+    return ("Blocked: {}. The hooks are the project's own checks: fix what they report and run the command without "
+            "skipping them. Skipping them is the user's call alone: when the user authorizes it, the user runs the "
+            "command in their own terminal.").format(reason)
+
+
 def decide(command):
     reason = check_command(command)
     if not reason:
@@ -427,6 +594,20 @@ SELF_TEST = [
 ]
 
 
+HOOK_BYPASS_SELF_TEST = [
+    ("git commit --no-verify -m x", False),
+    ("git commit -anm x", False),
+    ("git push --no-verify", False),
+    ("git -c core.hooksPath=/dev/null commit -m x", False),
+    ("git config core.hooksPath x", False),
+    ("git commit -m 'no --no-verify here'", True),
+    ("git commit -m -n", True),
+    ("git push -n", True),
+    ("git log -n 3", True),
+    ("git config --get core.hooksPath", True),
+]
+
+
 def self_test():
     failures = 0
     for command, allowed in SELF_TEST:
@@ -434,7 +615,12 @@ def self_test():
         if (reason is None) != allowed:
             failures += 1
             print("FAILED: {!r} expected={} reason={}".format(command, "allow" if allowed else "block", reason))
-    print("{} cases, {} failures".format(len(SELF_TEST), failures))
+    for command, allowed in HOOK_BYPASS_SELF_TEST:
+        reason = check_hook_bypass(command)
+        if (reason is None) != allowed:
+            failures += 1
+            print("FAILED (hooks): {!r} expected={} reason={}".format(command, "allow" if allowed else "block", reason))
+    print("{} cases, {} failures".format(len(SELF_TEST) + len(HOOK_BYPASS_SELF_TEST), failures))
     return failures
 
 
@@ -442,11 +628,13 @@ def main():
     payload = json.load(sys.stdin)
     if payload.get("tool_name") != "Bash":
         return
-    # A plugin agent ignores `hooks:` in its frontmatter: the plugin's hook runs on every Bash, so it filters here.
-    if str(payload.get("agent_type") or "").split(":")[-1] != "critical-review":
-        return
     command = (payload.get("tool_input") or {}).get("command") or ""
-    reason = decide(command)
+    if not isinstance(command, str):
+        return
+    reason = decide_hook_bypass(command)
+    # A plugin agent ignores `hooks:` in its frontmatter: the plugin's hook runs on every Bash, so it filters here.
+    if not reason and str(payload.get("agent_type") or "").split(":")[-1] == "critical-review":
+        reason = decide(command)
     if reason:
         print(json.dumps({
             "hookSpecificOutput": {
