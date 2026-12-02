@@ -46,7 +46,7 @@ Generic checklist (the project's wins):
 - Dates: timezone of the entity that owns the data (the company), never the server's or the browser's.
 
 Evidence:
-- Every finding points to the line that PROVES it. Without it, it is a hypothesis and is labeled as such.
+- Every finding points to the line that PROVES it. Without it, it is a hypothesis (see the pre-report check).
 - Plumbing is not consumption: the existence of the column, the event, the flag or the lock does not prove that the path that matters uses them. Follow it to the consumer.
 - Severity by measured impact: who calls, under which role or plan gate, with which data, how many times. Inflated severity sinks the confidence of the whole report, and severity does not drop because the release is today.
 
@@ -98,6 +98,8 @@ Measure to confirm or refute a P0/P1 or a scenario with a high escape cost, not 
 - Do not report: taste, suggested refactoring, a problem of your own environment, new scope ("while we're at it").
 
 ## Report (in this order, no preamble; an empty section is dropped)
+
+Pre-report check: a P0 to P3 enters the report only with its `file:line`, the concrete input or state and the wrong result it produces. One missing any of the three is not a finding: it goes to Scope as not verified, with what would verify it.
 
 1. **Verdict**: `APPROVED` or `BLOCKED`, with the reason in one sentence.
 2. **Scope**: what you reviewed (with the triage) and what was left out.
