@@ -681,3 +681,15 @@ def test_merged_lcov_creates_its_folder_on_a_fresh_project(tmp_path):
 
 def test_dry_pairs_without_snapshot_is_no_pairs(tmp_path):
     assert measure.dry_pairs(str(tmp_path)) == []
+
+
+def test_project_python_finds_a_windows_virtualenv(tmp_path):
+    python = tmp_path / ".venv" / "Scripts" / "python.exe"
+    python.parent.mkdir(parents=True)
+    python.write_text("")
+    assert runners.project_python(str(tmp_path)) == str(python)
+
+
+def test_project_python_falls_back_to_the_platform_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(runners.os, "name", "nt")
+    assert runners.project_python(str(tmp_path)) == "python"

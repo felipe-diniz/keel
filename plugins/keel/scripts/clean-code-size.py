@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """PostToolUse (Write|Edit|MultiEdit): counts the lines of the edited file against its ceiling and warns the agent.
 
+An edit to a lint, type, test, format or size config (ESLint, tsconfig, Jest, Vitest, Playwright, Prettier, Biome,
+Ruff, mypy, pytest, Stylelint, `size-budget.json`) brings a reminder instead: don't loosen a rule or raise a ceiling to
+make a check pass. By file name only, so it reads nothing.
+
 The ceiling comes from the project's `size-budget.json` (its own entry, or `defaultMax`), and without a budget it is
 1,000 lines. What the budget doesn't cover (generated, lock, vendor, SQL migration, test, another extension) is skipped
 the way the budget declares. It never blocks: the warning goes back as context for the agent. Fast and dependency-free:
@@ -59,6 +63,24 @@ def declined(root):
     return os.path.isfile(os.path.join(home, "projects", slug, DECLINED))
 
 
+CONFIG_NAME = re.compile(
+    r"^(?:\.eslintrc(?:\.\w+)?|eslint\.config\.\w+|\.eslintignore|[tj]sconfig(?:\.[\w.-]+)?\.json|"
+    r"(?:jest|vitest|playwright)\.config\.\w+|vitest\.workspace\.\w+|\.prettierrc(?:\.\w+)?|prettier\.config\.\w+|"
+    r"\.prettierignore|biome\.jsonc?|\.?ruff\.toml|\.?mypy\.ini|pytest\.ini|\.flake8|pyrightconfig\.json|"
+    r"\.stylelintrc(?:\.\w+)?|stylelint\.config\.\w+|size-budget\.json)$"
+)
+CONFIG_ADVICE = (
+    "CONFIG (keel): {} sets a lint, type, test, format or size check. Don't loosen a rule, add an ignore or raise a "
+    "ceiling to make a check pass: fix the code. An exception that has to stay carries its reason in the file, next to "
+    "it."
+)
+
+
+def config_advice(path):
+    name = os.path.basename(path)
+    return CONFIG_ADVICE.format(name) if CONFIG_NAME.match(name) else None
+
+
 def message(relative, lines, ceiling, own):
     if lines > ceiling:
         kind = "its own ceiling in size-budget.json (it only goes down)" if own else "the ceiling for a file"
@@ -106,9 +128,17 @@ def check(payload):
     return verdict(budget_module, rules, path, relative) if rules.covers(relative) else None
 
 
+def advice(payload):
+    path = (payload.get("tool_input") or {}).get("file_path")
+    return config_advice(path) if isinstance(path, str) and path else None
+
+
 def main():
     try:
-        text = check(json.load(sys.stdin))
+        payload = json.load(sys.stdin)
+        text = advice(payload)
+        if not text:
+            text = check(payload)
     except Exception:
         return
     if text:

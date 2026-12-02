@@ -69,10 +69,13 @@ def relative(path, root):
 
 
 def project_python(root):
-    for candidate in (os.path.join(root, ".venv", "bin", "python"), os.path.join(root, "venv", "bin", "python")):
-        if os.path.isfile(candidate):
-            return candidate
-    return "python3"
+    """The project's virtualenv Python (bin/ on Linux and macOS, Scripts/ on Windows), else the PATH's: Windows usually
+    has `python` and no `python3`."""
+    for venv in (".venv", "venv"):
+        for candidate in (os.path.join(root, venv, "bin", "python"), os.path.join(root, venv, "Scripts", "python.exe")):
+            if os.path.isfile(candidate):
+                return candidate
+    return "python" if os.name == "nt" else "python3"
 
 
 class Plan:

@@ -53,8 +53,8 @@ the sandbox is what guarantees it reaches nothing at run time.
 ## Install, status, uninstall
 
 ```bash
-python3 <plugin>/scripts/clean-code-measure.py status    # what is missing; no network
-python3 <plugin>/scripts/clean-code-measure.py install   # uses the network once; writes only in ~/.cache/keel/tools
+sh <plugin>/scripts/run-python.sh clean-code-measure.py status    # what is missing; no network
+sh <plugin>/scripts/run-python.sh clean-code-measure.py install   # uses the network once; writes only in ~/.cache/keel/tools
 rm -rf ~/.cache/keel/tools                                # uninstall
 ```
 

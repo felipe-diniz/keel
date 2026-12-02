@@ -44,11 +44,11 @@ cuts the network (macOS `sandbox-exec`, Linux `bwrap`/`unshare`), generates cove
 the project's runner (Jest, Vitest, pytest; it never installs anything) and keeps outputs in git-ignored folders.
 
 ```bash
-M="${CLAUDE_SKILL_DIR}/../../scripts/clean-code-measure.py"
-python3 "$M" status                      # tools installed and verified? sandbox?
-python3 "$M" crap src/a.ts src/b.ts      # CRAP per function; lists the ones >= 10
-python3 "$M" dry                         # pairs >= 0.8 among the files changed vs HEAD (or name paths)
-python3 "$M" mutate --diff src/a.ts      # mutants in the functions the diff touches
+M() { sh "${CLAUDE_SKILL_DIR}/../../scripts/run-python.sh" clean-code-measure.py "$@"; }   # any OS, any Python 3
+M status                      # tools installed and verified? sandbox?
+M crap src/a.ts src/b.ts      # CRAP per function; lists the ones >= 10
+M dry                         # pairs >= 0.8 among the files changed vs HEAD (or name paths)
+M mutate --diff src/a.ts      # mutants in the functions the diff touches
 ```
 
 When: after the code works and its tests pass, before saying it is done, on the files you changed: `crap` and
@@ -62,7 +62,7 @@ How each number is computed, the coverage formats, the known noise and the measu
 On the T2 production files of the slice, at most 10, the most changed first:
 
 ```bash
-python3 "${CLAUDE_SKILL_DIR}/../../scripts/clean-code-measure.py" mutate --diff --json --budget 600 <files>
+sh "${CLAUDE_SKILL_DIR}/../../scripts/run-python.sh" clean-code-measure.py mutate --diff --json --budget 600 <files>
 ```
 
 Severity of a survivor in a T2 function: **P1** when the mutated line carries the invariant (a tenant filter, an

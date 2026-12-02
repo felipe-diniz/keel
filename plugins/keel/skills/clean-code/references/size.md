@@ -52,6 +52,9 @@ python3 scripts/size-budget.py --update   # lower ceilings after shrinking, drop
 python3 scripts/size-budget.py --init     # first baseline (refuses when the JSON exists)
 ```
 
+The script is the project's own copy and runs on any Python 3: where `python3` is missing (Windows), `python` or
+`py -3`.
+
 `/keel:clean-code` writes the budget, the script and the `.gitignore` lines. Rerunning it keeps every ceiling already
 lowered; a file that grew past its ceiling is reported, never re-baselined. Adopting a budget written before the
 package (no `keel` key) adds the files above 1,000 that the old scope didn't cover, and lists them.

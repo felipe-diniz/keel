@@ -34,7 +34,7 @@ and `mutate` reports `no test`. Write the test first.
 |---|---|---|---|
 | Jest | nearest `jest.config.*` up from the test, `node_modules/.bin/jest` | `jest -c <config> <test> --ci --silent --runInBand --coverage --coverageReporters=lcov --coverageDirectory=<out>` | nothing extra: Jest ships coverage |
 | Vitest | nearest `vitest.config.*` or `vite.config.*` (and no Jest config) | `vitest run --config <config> <test> --no-file-parallelism --coverage.enabled=true --coverage.reporter=lcov --coverage.reportsDirectory=<out>` | `@vitest/coverage-v8` or `-istanbul` in the project |
-| pytest | `.venv/bin/python`, `venv/bin/python`, else `python3` | `python -m coverage run -m pytest -q -x <test>`, then `python -m coverage lcov` | `pytest` and `coverage` in the project's environment |
+| pytest | `.venv/bin/python`, `venv/bin/python` (`Scripts\python.exe` on Windows), else `python3` (`python` on Windows) | `python -m coverage run -m pytest -q -x <test>`, then `python -m coverage lcov` | `pytest` and `coverage` in the project's environment |
 
 The mutator kills a mutant with the same command without coverage (`jest ... --runInBand`, `vitest run ...`,
 `python -m pytest -q -x <test>`). The Jest path was measured; the Vitest and pytest commands follow each tool's
@@ -98,7 +98,7 @@ documented flags and were not measured on a real project yet.
 
 | Message | Fix |
 |---|---|
-| tools not ready | `/keel:clean-code` (step 5), or `python3 <measure> install` with the user's yes |
+| tools not ready | `/keel:clean-code` (step 5), or `sh <plugin>/scripts/run-python.sh clean-code-measure.py install` with the user's yes |
 | `.metrics/` not ignored by git | `/keel:clean-code` adds the lines |
 | no network sandbox | install bubblewrap (Linux), or the user accepts `--no-sandbox` |
 | the test fails or doesn't run | fix the test first; a red baseline measures nothing |
