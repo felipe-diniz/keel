@@ -38,6 +38,9 @@ Install it and start working. There is no setup step.
 - The gate hook refuses a call without a briefing, and asks for confirmation from the second pass in a session.
 - Inside the reviewer, a Bash guard blocks anything that changes state: git that mutates the tree, writes outside the temp directory, full test suites, builds, servers, migrations, package installs and external network.
 - A secret guard keeps private keys, tokens in known formats and passwords in connection URLs out of memory.
+- In every session, git hooks are not skipped: `git commit --no-verify` (or `-n`), `git push --no-verify` and swapping `core.hooksPath` are refused; when you authorize it, you run the command yourself.
+- The desktop app's session tools are refused: a front opens as a `claude --bg` session with the lean profile, its own worktree and the rules footer, not as an app session that starts without them.
+- Editing a lint, type, test, format or size config brings the agent a reminder: don't loosen a rule or raise a ceiling to make a check pass; fix the code.
 
 **A direct output style**
 
@@ -60,14 +63,15 @@ Install it and start working. There is no setup step.
 | Agent | `keel:research` | Web research: providers, external docs, prices, limits, rules. |
 | Agent | `keel:critical-review` | Pre-commit gate for critical risk: review, QA of the critical slice, measurement, tests and the rule's doc. Returns APPROVED or BLOCKED. |
 | Hook | gate | Refuses the gate call without `Request:`, `Scope:`, `Verified:` and `Risk:`, or with a `model`/`effort` override. Asks for confirmation from the 2nd pass in the session. |
-| Hook | Bash guard | Acts only inside `keel:critical-review`: the gate reads and measures, it does not change state. |
+| Hook | Bash guard | In every session, refuses skipping git hooks (`git commit --no-verify` or `-n`, `git push --no-verify`, `git -c core.hooksPath=...`, `git config core.hooksPath <value>`); `-n` in other git commands and the words inside a message or a heredoc pass. Inside `keel:critical-review`, also refuses anything that changes state: the gate reads and measures. |
+| Hook | app sessions | Refuses the desktop app's `start_session` and `hand_off_to_session`, with the way to open the front through `keel:coordinate-sessions`. `KEEL_ALLOW_APP_SESSIONS=1` turns it off. |
 | Hook | rules | At session start and after every compaction, puts the routing, critical-risk, gate and compaction rules in context ([rules.md](plugins/keel/rules.md)). |
-| Hook | memory | At session start, injects the other developers' memory indexes. In a project that already versions memory per developer, it can create your folder and link it when nothing has to move. |
-| Hook | coordination sweep | At session start, removes expired coordination state in `~/.claude/coordination/` (logs after 3 days, handoffs and prompts after 14, the archived diary after 90) and the expired safety refs. Keeps what a live session owns and what the open state cites by path. With `--close <session>`, the coordinator removes one closed front's state, scratch, worktree and window lines at once. |
+| Hook | memory | At session start, injects the other developers' memory indexes, and warns when your `MEMORY.md` passes what Claude Code loads (200 lines or 25 KB). In a project that already versions memory per developer, it can create your folder and link it when nothing has to move. |
+| Hook | coordination sweep | At session start, moves an old `~/.claude/coordination/<project>/` into the checkout's `.claude/coordination-local/` when no live session uses it, and removes expired coordination state (logs after 3 days, handoffs and prompts after 14, the archived diary after 90) and the expired safety refs. Keeps what a live session owns and what the open state cites by path. With `--close <session>`, the coordinator removes one closed front's state, scratch, worktree and window lines at once. |
 | Hook | auto-update | At the first session after the install, turns on background auto-update for keel's marketplace in `~/.claude/settings.json`, with a backup. Respects an explicit `off`, managed settings and the project's settings. |
 | Hook | effort | At session start, when nothing decides the effort of the session's model (Claude 5.5 or newer; from the hook input, or else the newest transcript's), saves `high` for it under `modelSettings` in `~/.claude/settings.json`, with a backup; it applies from the next session on. Respects a level saved with `/effort`, `CLAUDE_CODE_EFFORT_LEVEL`, managed settings and the project's settings. |
 | Hook | memory secret guard | Refuses a Write or Edit into memory that contains a credential. |
-| Hook | clean-code | At session start, suggests `/keel:clean-code` when a code project has no size budget or its package is behind. After each Write/Edit, warns the agent when the edited file passes its ceiling (or 1,000 lines without a budget); never blocks. |
+| Hook | clean-code | At session start, suggests `/keel:clean-code` when a code project has no size budget or its package is behind. After each Write/Edit, warns the agent when the edited file passes its ceiling (or 1,000 lines without a budget), and reminds it not to loosen a lint, type, test, format or size config to make a check pass; never blocks. |
 | Output style | `keel:direct` | Proactive outside critical risk and business rules. Starts with the result, no preamble. A user decision becomes a question with the recommended option first. Comes on with the plugin ([direct.md](plugins/keel/output-styles/direct.md)). |
 | Skill | `/keel:coordinate-sessions` | Coordinates fronts in `claude --bg` sessions. |
 | Skill | `/keel:web-craft` | Public sites and landing pages: design that does not look generic and keeps the brand, motion with GSAP, ScrollTrigger and Lenis plus a Three.js scene delivered by default on a new site or redesign (ready recipe in `stack.md`), ideas brought unasked and a share-ready link (`proactive.md`), marketing copy, Core Web Vitals (the thresholds every skill links to) and verification on the rendered page. A project's own design or frontend skill wins where it is more specific. |
@@ -84,7 +88,7 @@ Install it and start working. There is no setup step.
 
 ## Install
 
-Requirements: Claude Code and `python3` on the PATH (the hooks are Python scripts with no dependencies).
+Requirements: Claude Code and Python 3 on the PATH, as `python3`, `python` or `py -3` (the hooks are Python scripts with no dependencies, started by `scripts/run-python.sh`, which skips the Windows Store `python3` stub; `KEEL_PYTHON=<path>` picks one). On Windows, Git for Windows: Claude Code runs hook commands through its Git Bash.
 
 In a session, on Claude Code 2.1.275 or later:
 
@@ -181,10 +185,10 @@ In an autonomous run, with nobody to `/clear`, the coordinator runs in the backg
 What belongs to each project (ports, commands, commit mode, how to prove) lives in a profile, looked up in this order:
 
 1. `.claude/coordination/` in the repo (`profile.md` and `session.md`): versioned, for the whole team;
-2. `~/.claude/coordination/<project>/profile/`: personal;
+2. `.claude/coordination-local/profile/` in the checkout: personal, ignored by git;
 3. if neither exists, the skill builds the profile from the `CLAUDE.md`, the risk doc and the project settings, saves it to item 2 and asks only what is missing.
 
-The queue, resource window, prompts and logs stay in `~/.claude/coordination/<project>/`, outside the repo. When a front closes, the coordinator removes everything it left at once with `coordination-sweep.py --close <session>`: its logs, prompt, handoff, job scratch, worktree and branch, and its lines in the window; it refuses while the main checkout holds a file of the front's commits, and fast-forwards the clean checkout to the pushed tip, while the queue keeps one line with its shas. Prints and videos stay until they have been sent to you, and the project's own cleanup (test databases, Redis, servers) is the profile's list, shown for the coordinator to run. As a net, they also clean themselves: at every session start a hook removes logs after 3 days without a change, handoffs and prompts after 14, the closed diary after 90, and the safety refs (`refs/keel/backup/`) after 14. What a live session owns stays, and so does what the queue, the window or the coordinator checkpoint cite by path; those three files always stay. When the list of live sessions can't be read, age alone decides.
+The queue, resource window, prompts and logs stay in `.claude/coordination-local/` in the main checkout, ignored by its own `.gitignore`. Inside the repo, the workspace trust covers it, so launching a front with `--add-dir` on it asks nothing; the old place, `~/.claude/coordination/<project>/`, sat under home and asked to trust it again on every launch (on Windows, each time). An old folder keeps working and moves in at a session start once no live session uses it; the move never overwrites and never deletes. When a front closes, the coordinator removes everything it left at once with `coordination-sweep.py --close <session>`: its logs, prompt, handoff, job scratch, worktree and branch, and its lines in the window; it refuses while the main checkout holds a file of the front's commits, and fast-forwards the clean checkout to the pushed tip, while the queue keeps one line with its shas. Prints and videos stay until they have been sent to you, and the project's own cleanup (test databases, Redis, servers) is the profile's list, shown for the coordinator to run. As a net, they also clean themselves: at every session start a hook removes logs after 3 days without a change, handoffs and prompts after 14, the closed diary after 90, and the safety refs (`refs/keel/backup/`) after 14. What a live session owns stays, and so does what the queue, the window or the coordinator checkpoint cite by path; those three files always stay. When the list of live sessions can't be read, age alone decides.
 
 ### Versioned memory
 
@@ -262,6 +266,7 @@ In `~/.claude/settings.json`, what applies to every project:
 
 - Effort: keel's effort hook saves `high` under `modelSettings` in this file for each model that has no level yet, a new model included; the first session on a new model still starts at that model's default, and the next ones at `high`. `/effort <level>` saves another level for a model, and the hook keeps it; keep the `modelSettings` key. A top-level `effortLevel` here no longer counts for Opus 5.5 or newer, which start at `medium` without a saved level. An `effortLevel` in a project's `.claude/settings.json` applies to every model, for everyone in that repo. Do not set `CLAUDE_CODE_EFFORT_LEVEL`: it overrides the `max` the gate asks for in its frontmatter. Claude Code's [model configuration](https://code.claude.com/docs/en/model-config#adjust-effort-level) docs place `high` for work where verification matters, which is what keel leaves in the main session.
 - Compaction at 400k, for models with a 1M context. Measured: the same cost as 300k, with fewer compactions, and each compaction loses detail.
+- Switches, in the environment or in the settings' `env`: `KEEL_ALLOW_APP_SESSIONS=1` lets the desktop app open sessions; `KEEL_PYTHON=<path>` chooses the Python the hooks run with.
 - `bgIsolation: none` stops Claude Code from making a worktree of its own (on a new branch, from the checkout's HEAD). The coordination skill makes each front's worktree itself, detached at the remote branch in `.claude/worktrees/<session>`, and launches the session from inside it; the checkout is never written by a front and only moves by fast-forward.
 
 The project's `.claude/settings.json` should carry only what belongs to the project.
@@ -314,6 +319,9 @@ Uninstalling leaves the memory links in place, so auto memory keeps writing to `
 - `rules.md` must fit in 10,000 characters, the hook output limit, with room for the migration notice. `tests/test_sizes.py` pins it, the skill cores, the footer and the references, and checks every relative link between references and across skills.
 - A plugin agent ignores `hooks:` in its frontmatter. That is why the gate's Bash guard is a plugin hook that filters on the payload's `agent_type`.
 - The secret guard sees only Write and Edit. A memory written through Bash is not inspected.
+- On Windows without Git Bash, Claude Code runs hook commands through PowerShell, which has no `sh`: keel's hooks stay off there, and a tool hook that fails to start never blocks the tool (`onFailure: "continue"`).
+- Whether the desktop app's `mcp__ccd_session__*` tools fire hooks is not documented; the app-session guard is a no-op where they don't.
+- `git clean -x` in the main checkout deletes the coordination state, as it deletes `.claude/worktrees/`.
 - The memory link relies on symlinks. On Windows without symlink permission, `/keel:memory` falls back to `autoMemoryDirectory`; the hook does not, and only suggests the command.
 - The clean-code tools need `uv` and Python 3.12 (installed by uv), run on macOS and Linux (x86_64, arm64), and measure TypeScript/JavaScript and Python; the Vitest and pytest coverage paths follow the tools' documented flags and were not measured on a real project yet. On Linux without bubblewrap, `unshare` leaves loopback down, so a test that binds localhost fails; without either, measuring needs an explicit `--no-sandbox`.
 
@@ -321,16 +329,20 @@ Uninstalling leaves the memory links in place, so auto memory keeps writing to `
 
 ```
 .claude-plugin/marketplace.json       marketplace (this repo)
+.github/workflows/tests.yml           pytest and every --self-test, on Ubuntu and Windows
 plugins/keel/
   .claude-plugin/plugin.json          name and version
   agents/                             the five agents
-  hooks/hooks.json                    rules, memory and clean-code (SessionStart); gate, Bash guard, secret guard (PreToolUse); size (PostToolUse)
+  hooks/hooks.json                    rules, memory, clean-code, sweep, auto-update, effort (SessionStart); gate, Bash guard, secret guard, app sessions (PreToolUse); size and config (PostToolUse)
   scripts/                            the hooks and the commands, in Python with no dependencies
+    run-python.sh                     starts every hook with the first working Python 3 (python3, python, py -3)
+    app-session-guard.py              refuses the desktop app's session tools
+    coordination-state.py             where $D lives, and the move of the old folder into the checkout
     rules.py                          puts rules.md in context, and the migration notice
     memory.py                         /keel:memory and the SessionStart memory hook
     memory-secret-guard.py            refuses credentials written to memory
     critical-review-gate.py           the gate's briefing and pass count
-    review-bash-guard.py              the read-only Bash inside the gate
+    review-bash-guard.py              git hooks never skipped; the read-only Bash inside the gate
     migrate.py                        /keel:migrate
     clean-code.py                     /keel:clean-code and the SessionStart clean-code hook
     clean-code-size.py                the size warning after each edit (PostToolUse)
@@ -355,7 +367,7 @@ plugins/keel/
   commands/clean-code.md              /keel:clean-code
 ```
 
-To change something: edit it in `plugins/keel/`, bump `version` in `plugin.json` and push. Each script except `rules.py` and `critical-review-gate.py` has a self-test: `python3 plugins/keel/scripts/<script> --self-test`; the clean-code scripts are covered by `tests/test_clean_code_*.py`.
+To change something: edit it in `plugins/keel/`, bump `version` in `plugin.json` and push. The suite is `uv run --with pytest pytest -q tests`; several scripts also have a self-test (`python3 plugins/keel/scripts/<script> --self-test`). CI runs both on Ubuntu and Windows.
 
 ## License
 
