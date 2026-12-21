@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.10.0 - 2026-12-21
+
+- **`security`, defense of the project's own systems.** A new skill with four modes, for whoever has access to the affected repository to run there. RESPOND comes first when someone may have got in: evidence, contain, scope, close the hole, rotate, remove persistence, restore and watch, with every production change proposed as an exact step (effect, undo, who approves) for a person to run. HUNT maps every way in and sweeps 14 patterns, each with signal and fix (authentication, authorization, mass assignment, SQL and NoSQL injection, SSRF, upload, commands, sign-in, limits, money flows, configuration, dependencies and CI, desktop and on-premises clients); a finding is proven by a test that fails without the fix. DETECT reads exported logs for automated attackers by behavior, with the signals Microsoft, Unit 42 and Barracuda published about ARTEX. HARDEN has a base for any host and a file each for servers (VPS, virtual machine, Docker, databases, Windows), AWS and Google Cloud, checked in the official documentation.
+- **Only defense.** No exploit, payload, attack tool or scan of a third party. When Claude's cyber safeguards stop a step, the skill says which one and leaves the decision to the person, and shows the setting that pauses instead of changing model (`switchModelsOnFlag`).
+- Tenant isolation, exports and secrets in the repository stay in `lgpd`, the browser side in `web-platform`; the three link to each other. The total cap of the skill descriptions goes from 4,000 to 4,400 characters for the ninth skill.
+
 ## 3.9.2 — 2026-12-02
 
 - **`/keel:memory` backs up across drives on Windows.** The backup placed each file under its path relative to the filesystem root, and `os.path.relpath` raises when the auto memory sits on another drive than the current one (`C:` vs `D:`). The drive now becomes a folder in the backup (`C/Users/...`), and a UNC share one folder (`server_share/...`).

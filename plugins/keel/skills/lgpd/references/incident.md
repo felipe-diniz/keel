@@ -46,6 +46,9 @@ ANPD form asks more; fill it from the record below.
 
 ## Runbook for engineering
 
+When someone broke in, the technical order (contain, close, rotate, remove persistence) is the `security` skill's
+[respond.md](../../security/references/respond.md); this list is the personal-data side.
+
 1. Contain: revoke the exposed credential, close the bucket or route, disable the feature flag, stop the job. Do not
    delete evidence.
 2. Preserve: snapshot access logs, audit trails, the deployed version, the configuration; record the time of

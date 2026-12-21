@@ -24,13 +24,14 @@ CAPS = {
     "skills/product-ui/SKILL.md": 6_000,
     "skills/seo/SKILL.md": 6_000,
     "skills/lgpd/SKILL.md": 6_500,
+    "skills/security/SKILL.md": 6_000,
     "skills/clean-code/SKILL.md": 6_500,
     "skills/showcase/SKILL.md": 6_000,
 }
 DESCRIPTION_CAP = 520
 # Every description loads in every session (the skill and agent lists), so each has a cap and the set has a total.
 AGENT_DESCRIPTION_CAP = 540
-SKILL_DESCRIPTIONS_TOTAL = 4_000
+SKILL_DESCRIPTIONS_TOTAL = 4_400  # nine skills since 3.10.0 (security); 4_000 held eight
 AGENT_DESCRIPTIONS_TOTAL = 1_900
 # characters keel's SessionStart hooks print on a fresh project (rules.md, the notices); measured at 3.9.0 plus margin.
 SESSION_START_CAP = 9_800

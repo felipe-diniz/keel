@@ -2,7 +2,7 @@
 
 Read when auditing a multi-tenant system (SaaS where each customer company is a tenant) for personal data that one
 tenant can reach from another: queries, row-level security, caches, realtime channels, jobs, search and vector indexes,
-file storage, exports.
+file storage, exports. Other holes (sign-in, injection, SSRF, upload) are the `security` skill's hunt.
 
 ## Why this is the worst finding
 
