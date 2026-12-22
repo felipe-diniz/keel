@@ -298,7 +298,7 @@ def test_app_session_guard_fails_open_on_malformed_input(raw):
 # --- front-rm-guard: a front's removal prompt is refused at once, with the rewrite -----------------------------------
 
 FRONT_RM = "front-rm-guard.py"
-FRONT = {"KEEL_FRONT": "1"}
+FRONT = {"CLAUDE_JOB_DIR": "/home/u/.claude/jobs/ab12cd34"}
 
 
 def permission(command, tool="Bash"):
@@ -309,6 +309,7 @@ def permission(command, tool="Bash"):
     'for f in "${(@f)$(ls)}"; do echo "$f"; done; rm -rf /x/build',
     "O=/x/lists; rm -f $O/*",
     "cd /x\nrmdir old",
+    "L=/x/logs\nfor f in $S; do rm $L/$(basename $f).bak; done",
     "/bin/rm -r /x/y",
 ])
 def test_a_removal_prompt_in_a_front_is_refused_with_the_rewrite(command):
@@ -320,7 +321,7 @@ def test_a_removal_prompt_in_a_front_is_refused_with_the_rewrite(command):
 
 
 @pytest.mark.parametrize("payload,env", [
-    (permission("rm -rf $X/*"), {"KEEL_FRONT": ""}),
+    (permission("rm -rf $X/*"), {"CLAUDE_JOB_DIR": ""}),
     (permission("git push origin main"), FRONT),
     (permission("npm run rm-old; ls form "), FRONT),
     (permission("git commit --no-edit; docker compose up"), FRONT),
@@ -335,9 +336,6 @@ def test_front_rm_guard_leaves_the_prompt_on_malformed_input(raw):
     assert_allowed(FRONT_RM, raw, FRONT)
 
 
-def test_the_lean_profile_marks_the_session_as_a_front_and_the_hook_is_registered():
-    plugin = SCRIPTS.parent
-    lean = plugin / "skills" / "coordinate-sessions" / "templates" / "background-session.settings.json"
-    assert json.loads(lean.read_text(encoding="utf-8"))["env"]["KEEL_FRONT"] == "1"
-    [group] = json.loads((plugin / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]["PermissionRequest"]
+def test_the_front_rm_guard_is_registered_for_permission_requests():
+    [group] = json.loads((SCRIPTS.parent / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]["PermissionRequest"]
     assert group["matcher"] == "Bash" and FRONT_RM in group["hooks"][0]["command"]

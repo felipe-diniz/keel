@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""The plugin's PermissionRequest (Bash) hook, for coordinated fronts only.
+"""The plugin's PermissionRequest (Bash) hook, for background sessions only (the coordinated fronts).
 
 Claude Code asks a person about an `rm` whose target or surrounding command it can't read for sure, even in auto mode.
 In a front nobody is there to answer: it stops until the prompt times out or the owner notices. This hook answers in
 their place with a refusal that says how to rewrite the command, and the front goes on in the same turn.
 
-It never approves anything. It stays silent, and the prompt opens as usual, outside a front (the lean profile sets
-KEEL_FRONT=1), for any other tool and for a command with no removal.
+It never approves anything. It stays silent, and the prompt opens as usual, in an interactive session, for any other
+tool and for a command with no removal. A background session is known by CLAUDE_JOB_DIR, which Claude Code sets in it,
+and not by anything in keel's launch profile: a coordinator open since before an update still launches with the old one.
 
 Usage: reads the PermissionRequest JSON on stdin.
 """
@@ -28,7 +29,7 @@ MESSAGE = (
 
 def answer(payload, env):
     command = (payload.get("tool_input") or {}).get("command")
-    if env.get("KEEL_FRONT") != "1" or payload.get("tool_name") != "Bash" or not isinstance(command, str):
+    if not env.get("CLAUDE_JOB_DIR") or payload.get("tool_name") != "Bash" or not isinstance(command, str):
         return None
     if not REMOVAL.search(command):
         return None

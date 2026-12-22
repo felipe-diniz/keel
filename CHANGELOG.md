@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.11.2 - 2026-12-22
+
+- **The `rm` fix of 3.11.1 reaches fronts opened by a coordinator that has not reloaded.** The hook knew a front by a variable in keel's launch profile, and a coordinator open since before the update goes on launching with the old profile, so its new fronts still stopped on the prompt. The hook now knows a background session by `CLAUDE_JOB_DIR`, which Claude Code itself sets. Tested with a real `--bg` session launched with the 3.11.0 profile. A front already running keeps the hooks it started with: stop it and resume it to get this one.
+
 ## 3.11.1 - 2026-12-22
 
 - **A front no longer stops on Claude Code's `rm` prompt.** Even in auto mode, Claude Code asks a person about a removal it can't read for sure: an `rm` in a command that also uses zsh-only syntax such as `${(@f)...}`, or an `rm` on `$VAR/*`. In a background front nobody answers. A new `PermissionRequest` hook refuses that prompt at once and says how to rewrite the command: the `rm` alone, with the literal path. Tested with two real `--bg` sessions given the same command: with the hook it finished in 16 seconds, without it it was still on the prompt when the test ended. The hook never approves anything and acts only in a front (`KEEL_FRONT=1`, set by the lean profile), so a front opened before the update keeps the old behavior until it ends.
