@@ -293,3 +293,51 @@ def test_app_session_guard_ignores_other_tools(tool):
 @pytest.mark.parametrize("raw", MALFORMED)
 def test_app_session_guard_fails_open_on_malformed_input(raw):
     assert_allowed(APP, raw)
+
+
+# --- front-rm-guard: a front's removal prompt is refused at once, with the rewrite -----------------------------------
+
+FRONT_RM = "front-rm-guard.py"
+FRONT = {"KEEL_FRONT": "1"}
+
+
+def permission(command, tool="Bash"):
+    return {"hook_event_name": "PermissionRequest", "tool_name": tool, "tool_input": {"command": command}}
+
+
+@pytest.mark.parametrize("command", [
+    'for f in "${(@f)$(ls)}"; do echo "$f"; done; rm -rf /x/build',
+    "O=/x/lists; rm -f $O/*",
+    "cd /x\nrmdir old",
+    "/bin/rm -r /x/y",
+])
+def test_a_removal_prompt_in_a_front_is_refused_with_the_rewrite(command):
+    code, decision, _ = run(FRONT_RM, permission(command), FRONT)
+    assert code == 0 and decision["hookEventName"] == "PermissionRequest"
+    assert decision["decision"]["behavior"] == "deny"
+    assert "literal absolute path" in decision["decision"]["message"]
+    assert "not by the user" in decision["decision"]["message"]
+
+
+@pytest.mark.parametrize("payload,env", [
+    (permission("rm -rf $X/*"), {"KEEL_FRONT": ""}),
+    (permission("git push origin main"), FRONT),
+    (permission("npm run rm-old; ls form "), FRONT),
+    (permission("git commit --no-edit; docker compose up"), FRONT),
+    (permission("rm -rf /x", tool="PowerShell"), FRONT),
+])
+def test_any_other_prompt_is_left_to_the_person(payload, env):
+    assert_allowed(FRONT_RM, payload, env)
+
+
+@pytest.mark.parametrize("raw", MALFORMED)
+def test_front_rm_guard_leaves_the_prompt_on_malformed_input(raw):
+    assert_allowed(FRONT_RM, raw, FRONT)
+
+
+def test_the_lean_profile_marks_the_session_as_a_front_and_the_hook_is_registered():
+    plugin = SCRIPTS.parent
+    lean = plugin / "skills" / "coordinate-sessions" / "templates" / "background-session.settings.json"
+    assert json.loads(lean.read_text(encoding="utf-8"))["env"]["KEEL_FRONT"] == "1"
+    [group] = json.loads((plugin / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]["PermissionRequest"]
+    assert group["matcher"] == "Bash" and FRONT_RM in group["hooks"][0]["command"]

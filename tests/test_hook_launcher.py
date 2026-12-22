@@ -38,7 +38,7 @@ def test_every_command_goes_through_the_launcher_to_an_existing_script(event, ma
     assert "python3" not in hook["command"]
 
 
-@pytest.mark.parametrize("event,matcher,hook", [h for h in all_hooks() if h[0] in ("PreToolUse", "PostToolUse")],
+@pytest.mark.parametrize("event,matcher,hook", [h for h in all_hooks() if h[0] in ("PreToolUse", "PermissionRequest", "PostToolUse")],
                          ids=lambda v: v if isinstance(v, str) else "")
 def test_a_tool_hook_that_fails_to_start_never_blocks_the_tool(event, matcher, hook):
     assert hook.get("onFailure") == "continue", "{} {}".format(event, matcher)

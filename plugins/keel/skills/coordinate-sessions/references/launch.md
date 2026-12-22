@@ -40,6 +40,9 @@ before changing the launch command.
   the deploy). Generated files (an ORM client, codegen) are generated INSIDE the worktree. The front does not reinstall,
   swap or restore any of it, not even at its close: `--close` removes the worktree, and removing the hardlinks only
   unlinks them. A front that finds something missing asks the coordinator, which prepares it.
+- **A removal the front can't get past.** Even in auto mode Claude Code asks a person about an `rm` it can't read for
+  sure: near zsh-only syntax (`${(@f)...}`), or on `$VAR/*`. The lean profile sets `KEEL_FRONT=1`, and a keel hook then
+  refuses that prompt at once with the way to rewrite it (the `rm` alone, literal path). It never approves.
 - **The checkout belongs to the owner and the coordinator.** No front writes there; the coordinator's own short fixes
   go by a worktree too when the checkout is not clean. After each push the clean checkout is fast-forwarded
   (`git merge --ff-only <remote>/<branch>`; `--close` does it), so it never drifts behind.

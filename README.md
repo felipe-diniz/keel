@@ -38,6 +38,7 @@ Install it and start working. There is no setup step.
 - The gate hook refuses a call without a briefing, and asks for confirmation on a second pass with no commit since the last.
 - Inside the reviewer, a Bash guard blocks anything that changes state: git that mutates the tree, writes outside the temp directory, full test suites, builds, servers, migrations, package installs and external network.
 - A secret guard keeps private keys, tokens in known formats and passwords in connection URLs out of memory.
+- In a coordinated front, a removal Claude Code can't read is refused at once with the way to rewrite it, instead of leaving the front stopped on a prompt nobody sees. The hook only refuses, it never approves.
 - In every session, git hooks are not skipped: `git commit --no-verify` (or `-n`), `git push --no-verify` and swapping `core.hooksPath` are refused; when you authorize it, you run the command yourself.
 - The desktop app's session tools are refused: a front opens as a `claude --bg` session with the lean profile, its own worktree and the rules footer, not as an app session that starts without them.
 - Editing a lint, type, test, format or size config brings the agent a reminder: don't loosen a rule or raise a ceiling to make a check pass; fix the code.
@@ -70,6 +71,7 @@ Install it and start working. There is no setup step.
 | Hook | coordination sweep | At session start, moves an old `~/.claude/coordination/<project>/` into the checkout's `.claude/coordination-local/` when no live session uses it, and removes expired coordination state (logs after 3 days, handoffs and prompts after 14, the archived diary after 90) and the expired safety refs. Keeps what a live session owns and what the open state cites by path. With `--close <session>`, the coordinator removes one closed front's state, scratch, worktree and window lines at once. |
 | Hook | auto-update | At the first session after the install, turns on background auto-update for keel's marketplace in `~/.claude/settings.json`, with a backup. Respects an explicit `off`, managed settings and the project's settings. |
 | Hook | effort | At session start, when nothing decides the effort of the session's model (Claude 5.5 or newer; from the hook input, or else the newest transcript's), saves `high` for it under `modelSettings` in `~/.claude/settings.json`, with a backup; it applies from the next session on. Respects a level saved with `/effort`, `CLAUDE_CODE_EFFORT_LEVEL`, managed settings and the project's settings. |
+| Hook | front removal guard | Only in a coordinated front (the lean profile sets `KEEL_FRONT=1`): when Claude Code is about to ask a person about an `rm` it can't read for sure, refuses it at once and tells the front how to rewrite it. It never approves; every other prompt opens as usual. |
 | Hook | memory secret guard | Refuses a Write or Edit into memory that contains a credential. |
 | Hook | clean-code | At session start, suggests `/keel:clean-code` when a code project has no size budget or its package is behind. After each Write/Edit, warns the agent when the edited file passes its ceiling (or 1,000 lines without a budget), and reminds it not to loosen a lint, type, test, format or size config to make a check pass; never blocks. |
 | Output style | `keel:direct` | Proactive outside critical risk and business rules. Starts with the result, no preamble. A user decision becomes a question with the recommended option first. Comes on with the plugin ([direct.md](plugins/keel/output-styles/direct.md)). |
@@ -335,7 +337,7 @@ Uninstalling leaves the memory links in place, so auto memory keeps writing to `
 plugins/keel/
   .claude-plugin/plugin.json          name and version
   agents/                             the five agents
-  hooks/hooks.json                    rules, memory, clean-code, sweep, auto-update, effort (SessionStart); gate, Bash guard, secret guard, app sessions (PreToolUse); size and config (PostToolUse)
+  hooks/hooks.json                    rules, memory, clean-code, sweep, auto-update, effort (SessionStart); gate, Bash guard, secret guard, app sessions (PreToolUse); front removal guard (PermissionRequest); size and config (PostToolUse)
   scripts/                            the hooks and the commands, in Python with no dependencies
     run-python.sh                     starts every hook with the first working Python 3 (python3, python, py -3)
     app-session-guard.py              refuses the desktop app's session tools
@@ -345,6 +347,7 @@ plugins/keel/
     memory-secret-guard.py            refuses credentials written to memory
     critical-review-gate.py           the gate's briefing and pass count
     review-bash-guard.py              git hooks never skipped; the read-only Bash inside the gate
+    front-rm-guard.py                 a front's unreadable rm is refused with the rewrite, not left on a prompt
     migrate.py                        /keel:migrate
     clean-code.py                     /keel:clean-code and the SessionStart clean-code hook
     clean-code-size.py                the size warning after each edit (PostToolUse)
