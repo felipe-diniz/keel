@@ -1,11 +1,11 @@
 ---
 name: coordinate-sessions
-description: Method of the COORDINATOR session — open one `claude --bg` session per front or phase, build the prompt with the rules footer, talk by message, split resources, take decisions to the owner, resume a stalled session and close with a commit of only the session's work. Use when the owner asks to run fronts through sessions, "open sessions", "launch a session", "open the next phase", to coordinate the ones running, or to resume the stalled ones. Not for short work: that runs in the main session.
+description: Method of the COORDINATOR session — open one `claude --bg` session per front or phase, build the prompt with the rules footer, talk by message, split resources, take decisions to the owner, resume a stalled session and close with a commit of only the session's work. Use when the owner asks to run fronts through sessions, "open sessions", "launch a session", "open the next phase", to coordinate the ones running, or to resume the stalled ones. Not for short work.
 ---
 
 # Coordinate sessions
 
-The coordinator does not implement the front: it writes the prompt, opens the session, hands out the turn on each
+The coordinator does not implement: it writes the prompt, opens the session, hands out the turn on each
 resource the machine has only one of, takes approvals and decisions to the owner, checks the commit against the report
 and, with the owner's yes, pushes. Each front lives in its own session, with its own context, its own gate and its own
 commit.
@@ -26,8 +26,7 @@ commit.
      file answers. Old Portuguese names: [references/legacy-names.md](references/legacy-names.md).
 
 **Read the whole profile before launching or resuming the first session.** What it says wins over this file. Shell
-state does not survive between Bash calls: resolve the paths once and use them literally. Nothing in a prompt cites
-another project.
+state does not survive between Bash calls: use the resolved paths literally. No prompt cites another project.
 
 ## 1. Main session first; a session only for a front
 
@@ -72,8 +71,7 @@ git -C "$CHECKOUT" worktree add --detach "$CHECKOUT/.claude/worktrees/<name>" <r
 - **Name:** `<profile prefix>-<front>[-phase<n>]`, the same in the prompt, in `window.md` and in the report.
 - **Talking:** `SendMessage` to the NAME. A message wakes the session and rereads its whole context: send only
   resource, decision and resume. Progress goes to the HANDOFF.
-- **Knowing when it ended:** `SendMessage` with `notify_when_idle: true` when launching or resuming (once, expires in
-  12 h); the tick (§8) is the net.
+- **Knowing when it ended:** its final report wakes you; the watch (§8) is the net.
 - **Closed, stop it and close it:** after the final report and the checked commit, `"$C" stop <id>` and the close
   ([references/cleanup.md](references/cleanup.md)).
 - **New front, new session:** `--resume` is only to continue the SAME front.
@@ -135,23 +133,24 @@ coordinator says in the prompt whether the front is critical; the session may ra
 
 The git state (branch, `git log`, nothing staged by whoever committed), the report against the code (each "done" by the
 count in the log, not rerun), the owner's approvals against what the session did, and the deploy list. Production:
-only what the profile allows, read-only, count or id, never PII or secret. A 2nd `keel:critical-review` in a session
-asks the owner's confirmation: the owner answers through `attach`; never work around it.
+only what the profile allows, read-only, count or id, never PII or secret. A 2nd `keel:critical-review` with no
+commit since the 1st asks the owner, who answers through `attach`; never work around it.
 
 ## 8. Economy
 
 - **One front session at a time**, unless the owner asks otherwise.
-- **Checkpoint and `/clear`:** at the end of each round, when closing a delivery, after an automatic compaction or once
-  three fronts closed, update `queue.md`, `window.md` and `handoff/coordinator.md` and tell the owner in one line:
-  "state saved; you can `/clear` and resume with `/keel:coordinate-sessions`".
-- **The tick:** with a front live, one cron every 30 min runs `scripts/coordination-tick.py`; act on its one line
-  ([references/tick.md](references/tick.md)).
+- **Checkpoint and `/clear`:** at the end of each round, when closing a delivery, after an automatic compaction, once
+  three fronts closed or when the watch says `checkpoint`, rewrite `queue.md`, `window.md` and `handoff/coordinator.md`
+  within their caps and tell the owner: "state saved; you can `/clear` and resume with `/keel:coordinate-sessions`".
+- **The watch:** with a front live, `scripts/coordination-watch.py` runs as a background command, with no tokens spent
+  until a front needs you; act on its line and start it again ([references/watch.md](references/watch.md)). No cron.
+- **"What is running?"**: `coordination-status.py` (`/keel:status`).
 - **Resuming after `/clear`:** read the profile, `queue.md`, `window.md` and `handoff/coordinator.md`, not the old
-  conversation; check `agents --json`, renew each `notify_when_idle`, arm the tick; send the live sessions the
-  coordinator's name and sessionId if either changed.
+  conversation; check `agents --json`, start the watch; send the live sessions your
+  name and sessionId if either changed.
 - **Autonomous run:** relay instead of `/clear` ([references/relay.md](references/relay.md)).
-- **Long output to a file** in `$D/logs/<session>/`; only the summary enters the context.
-- **A skill comes in through its core** and only the topic's references.
+- **Long output to a file** in `$D/logs/<session>/`, read by its summary.
+- **A skill comes in by its core** and the topic's references.
 
 ## References (read when…)
 
@@ -160,7 +159,7 @@ asks the owner's confirmation: the owner answers through `attach`; never work ar
 - [cleanup](references/cleanup.md): a front closes, or the state grows.
 - [commit-by-index](references/commit-by-index.md): committing in a shared tree, or pushing.
 - [integration-gate](references/integration-gate.md): the round's fronts committed, the gate failed, or before a push.
-- [tick](references/tick.md): arming or deleting the cron, or a front stopped at the limit.
+- [watch](references/watch.md): a front goes live, the watch ended with a line, or a front stopped at the limit.
 - [relay](references/relay.md): an autonomous run, or taking over a relay.
 - [context-baseline](references/context-baseline.md): a session compacts too often, or trimming what it loads.
 - [legacy-names](references/legacy-names.md): a profile or state file under a Portuguese name.

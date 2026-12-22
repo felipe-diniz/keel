@@ -51,9 +51,9 @@ before changing the launch command.
 - **`--resume` takes the full sessionId**, never the short id from the listing: a short id opens the "Resume session"
   picker with "No sessions match", the session sits there with no model running, and every message to it is held and
   expires (2026-10-27). Right after a launch or resume, check `"$C" logs <id>` shows the turn running.
-- **A gate that died midway:** the hook asks the owner to confirm the 2nd call to `keel:critical-review` in the
-  session. If the 1st dropped with no report, the owner confirms through `attach`, or authorizes closing the session and
+- **A gate that died midway:** the hook asks the owner to confirm a 2nd call to `keel:critical-review` with no
+  commit since the 1st. If the 1st dropped with no report, the owner confirms through `attach`, or authorizes closing the session and
   opening another that continues from the HANDOFF and runs the gate once. Never work around it without the owner's
   word.
-- **Stopped by the usage limit:** the tick resumes it after the reset ([tick.md](tick.md)); by hand, the same
+- **Stopped by the usage limit:** the watch resumes it after the reset ([watch.md](watch.md)); by hand, the same
   `--resume` line with "the limit has reset; continue the interrupted step from your HANDOFF".

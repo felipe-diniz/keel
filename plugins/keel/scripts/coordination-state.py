@@ -32,6 +32,8 @@ import sys
 NEW_DIR = os.path.join(".claude", "coordination-local")
 # The coordination skill wrote to this literal path, whatever CLAUDE_CONFIG_DIR says.
 LEGACY_ROOT = os.path.join("~", ".claude", "coordination")
+# Bytes each open-state file may hold: whoever resumes the coordination reads all three (references/state.md).
+CAPS = {"queue.md": 8 * 1024, "window.md": 2 * 1024, "handoff/coordinator.md": 4 * 1024}
 DEAD_STATES = ("done", "stopped", "failed")
 
 

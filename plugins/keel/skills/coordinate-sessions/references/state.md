@@ -27,7 +27,7 @@ link to the new one where the system allows it. An old folder under another name
 What else a coordinator or a front touches outside the repo, none of it passed by `--add-dir`, so none asks for trust:
 the plugin's own files (`--settings "$P"`, the skill's references and scripts, read in place), the job's scratch
 (`$CLAUDE_JOB_DIR/tmp`), the auto memory and the transcripts under `~/.claude/projects/`, the jobs' state under
-`~/.claude/jobs/` (read by the tick and the close) and `claude agents`. Files for the owner go where the owner's
+`~/.claude/jobs/` (read by the watch and the close) and `claude agents`. Files for the owner go where the owner's
 instructions say (a permission, not a trust prompt).
 
 | Path | What it is | Cap | Removed by the sweep |
@@ -38,9 +38,10 @@ instructions say (a permission, not a trust prompt).
 | `prompts/` | the front part of each session's prompt (SKILL §4); `_*.md` are shared blocks | | after 14 days; `_*.md` never |
 | `logs/<session>/` | the assembled prompt and the long outputs, text only | | after 3 days |
 | `handoff/<session>.md` | the HANDOFF the session maintains, for whoever resumes | | after 14 days |
-| `handoff/coordinator.md` | the coordinator checkpoint (SKILL §8): decisions in progress, next step, live sessions with name and full sessionId | ~2 KB | never |
+| `handoff/coordinator.md` | the coordinator checkpoint (SKILL §8): decisions in progress, next step, live sessions with name and full sessionId; rewritten at each checkpoint, never appended | ~4 KB | never |
 
-- The next coordinator reads `queue.md` and `window.md`: that is why they have a cap. When closing a delivery, its diary
+- The next coordinator reads `queue.md`, `window.md` and the checkpoint: that is why they have a cap
+  (`coordination-state.py` CAPS), and the session start warns when one passes it. When closing a delivery, its diary
   goes to `queue-archive/`, `queue.md` keeps what is open, and the line of a returned resource leaves `window.md`.
 - A standing owner approval lives in the project memory, not in `queue.md`.
 - Nothing in `$D` goes to git; what stays for real goes to the front's PRD or doc and to memory.

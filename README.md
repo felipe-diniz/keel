@@ -35,7 +35,7 @@ Install it and start working. There is no setup step.
 
 **Guardrails enforced by hooks, not by hope**
 
-- The gate hook refuses a call without a briefing, and asks for confirmation from the second pass in a session.
+- The gate hook refuses a call without a briefing, and asks for confirmation on a second pass with no commit since the last.
 - Inside the reviewer, a Bash guard blocks anything that changes state: git that mutates the tree, writes outside the temp directory, full test suites, builds, servers, migrations, package installs and external network.
 - A secret guard keeps private keys, tokens in known formats and passwords in connection URLs out of memory.
 - In every session, git hooks are not skipped: `git commit --no-verify` (or `-n`), `git push --no-verify` and swapping `core.hooksPath` are refused; when you authorize it, you run the command yourself.
@@ -62,7 +62,7 @@ Install it and start working. There is no setup step.
 | Agent | `keel:test` | Writes and fixes tests from the behaviors the main session lists, critical paths included; never production code. Loads the project's test skill and returns red/green evidence for the main session to review. Sonnet. |
 | Agent | `keel:research` | Web research: providers, external docs, prices, limits, rules. |
 | Agent | `keel:critical-review` | Pre-commit gate for critical risk: review, QA of the critical slice, measurement, tests and the rule's doc. Returns APPROVED or BLOCKED. |
-| Hook | gate | Refuses the gate call without `Request:`, `Scope:`, `Verified:` and `Risk:`, or with a `model`/`effort` override. Asks for confirmation from the 2nd pass in the session. |
+| Hook | gate | Refuses the gate call without `Request:`, `Scope:`, `Verified:` and `Risk:`, or with a `model`/`effort` override. A qualified label (`Scope (critical slice):`) counts. Asks for confirmation on a 2nd pass with no commit since the last; after a commit, the next delivery has its own pass. |
 | Hook | Bash guard | In every session, refuses skipping git hooks (`git commit --no-verify` or `-n`, `git push --no-verify`, `git -c core.hooksPath=...`, `git config core.hooksPath <value>`); `-n` in other git commands and the words inside a message or a heredoc pass. Inside `keel:critical-review`, also refuses anything that changes state: the gate reads and measures. |
 | Hook | app sessions | Refuses the desktop app's `start_session` and `hand_off_to_session`, with the way to open the front through `keel:coordinate-sessions`. `KEEL_ALLOW_APP_SESSIONS=1` turns it off. |
 | Hook | rules | At session start and after every compaction, puts the routing, critical-risk, gate and compaction rules in context ([rules.md](plugins/keel/rules.md)). |
@@ -84,6 +84,7 @@ Install it and start working. There is no setup step.
 | Skill | `/keel:showcase` | Marketing and release-note media from the project's real screens with seed data: vertical Reel 1080x1920, landscape release video 1920x1080 with WebVTT, post art, carousel and covers, kinetic or word-timed captions, optional ElevenLabs narration and music (a music file works without a key), and the copy method for social posts and release notes with the WhatsApp message. Configured per project in `.claude/showcase.json`; the owner publishes. |
 | Command | `/keel:migrate` | Removes an old manual install and the plugin under its old name (see below). |
 | Command | `/keel:auto-update` | Turns keel's background auto-update on or off, or shows where it stands. A hook turns it on at the first session after the install. |
+| Command | `/keel:status` | Shows where the coordinated sessions of this project stand (`--all`: every project): what waits for you and since when, what is running, what stopped with work open and why. Read-only. |
 | Command | `/keel:memory` | Sets up per-developer versioned memory (see below). |
 | Command | `/keel:clean-code` | Installs or updates the clean-code package in this project (size budget, its script, the .gitignore lines, the lint block) after your confirmation, and the pinned tools in `~/.cache/keel/tools` on a separate yes. |
 
@@ -179,7 +180,7 @@ The session where you run it becomes the coordinator. For each large front, with
 
 A short fix is not a front: it stays in the current session.
 
-Every new front opens a new session. The coordinator never reuses the session of another front. At the end of each round it saves its state to disk and tells you that you can `/clear`. When you run `/keel:coordinate-sessions` again, it rereads the state from disk and picks up the live sessions. It also saves its state early, without waiting for the round to end, after an automatic compaction or once three fronts have closed. While a front is running, a 30-minute cron gives the idle coordinator one short turn that runs `scripts/coordination-tick.py`. That keeps its prompt cache warm (1 h in Claude Code), so the call that handles the front's notice does not pay to rewrite the whole context; one miss costs as much as 10 to 40 of these turns. When no front is live the script says `stop` and the coordinator deletes the cron. When the usage limit stopped the fronts, the script resumes each one after the reset time and tells the coordinator who came back. Details and the measured cost: `skills/coordinate-sessions/references/tick.md`.
+Every new front opens a new session. The coordinator never reuses the session of another front. At the end of each round it saves its state to disk and tells you that you can `/clear`. When you run `/keel:coordinate-sessions` again, it rereads the state from disk and picks up the live sessions. It also saves its state early, without waiting for the round to end, after an automatic compaction or once three fronts have closed. While fronts run, `scripts/coordination-watch.py` watches them as a background command of the coordinator, with no tokens spent: it wakes the coordinator only when a front asks for a permission or an answer, ends with no report or stopped at a limit that has reset, and when the coordinator's own context grew enough to be worth a `/clear`. A front the usage limit stopped is resumed by the script after the reset. Details and the measured cost: `skills/coordinate-sessions/references/watch.md`.
 
 In an autonomous run, with nobody to `/clear`, the coordinator runs in the background and does a relay at the end of each round: it opens its successor, checks that it is alive and exits. The successor starts from the state on disk and tells the fronts its new name. The questions from every front are settled before the run is released.
 
@@ -366,6 +367,7 @@ plugins/keel/
   output-styles/direct.md             response style
   commands/migrate.md                 /keel:migrate
   commands/memory.md                  /keel:memory
+  commands/status.md                  /keel:status
   commands/clean-code.md              /keel:clean-code
 ```
 

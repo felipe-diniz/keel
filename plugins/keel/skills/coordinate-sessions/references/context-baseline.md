@@ -20,6 +20,12 @@ session is born at 40k. Facts from the docs that support the profile: a tool den
 leaves the context entirely (a scoped rule only blocks the call); `skillOverrides: "user-invocable-only"` takes the skill
 out of the model's listing and keeps it in the `/` menu.
 
+Measured again on 2026-12-22: the fronts of three projects are born at 46k to 62k. The largest block is
+the project's own instructions (`CLAUDE.md` and what it imports, 34k to 60k characters), so that is where to cut. A user plugin the fronts never use still
+lists its skills in each one (`skillOverrides` does not reach a plugin's skills): `"enabledPlugins": {"<plugin>@<marketplace>":
+false}` in a `--settings` file takes it out (a plugin of nine skills: 1.25k tokens), and the newer built-in skills in
+the profile are 0.2k.
+
 What this teaches:
 - **Measure with a real call**, one per variant: `"$C" --settings <file> -p "Answer only: ok"
   --output-format json --max-turns 1`, summing `input_tokens`, `cache_creation_input_tokens` and

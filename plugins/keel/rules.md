@@ -50,7 +50,7 @@ keel's rules, loaded at every session start. They apply with the user's and the 
   - `Risk:` the critical domains touched and the invariants at stake.
 - DON'T trigger it for: a change with no critical domain; design, plan, analysis, bug investigation, flow validation (the main session decides); a session with no behavior change (only docs, memory, text, tests); fixing the findings it raised itself; an already reviewed commit. Never in parallel, never relaunched mid-session.
 - After the report, the main session: fixes what came (P0 to P3), covering each fix with a test that fails without it; runs the listed scenarios with the environment's tools; takes to the user only what no tool reaches, with the reason.
-- A new pass only when the report marks `re-review: yes` (a P0 whose fix changes the design): scope = only the delta of that fix, once, with `RE-REVIEW P0` on the prompt's first line. Otherwise the hook asks the user for confirmation from the 2nd call in the session on.
+- A new pass only when the report marks `re-review: yes` (a P0 whose fix changes the design): scope = only the delta of that fix, once, with `RE-REVIEW P0` on the prompt's first line. Otherwise the hook asks the user about a 2nd call with no commit since the last.
 - It runs on the session's model and at `max` by its own frontmatter: never pass `model` or `effort` in the call (the hook refuses). While it runs, no edit and no commit on the slice's files (it reads the tree): wait for the verdict. The resulting edits are applied in the main context, never inside the subagent.
 
 # Compact Instructions

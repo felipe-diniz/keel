@@ -44,6 +44,10 @@
     "plugin-authoring": "user-invocable-only",
     "init": "user-invocable-only",
     "security-review": "user-invocable-only",
-    "update-config": "user-invocable-only"
+    "update-config": "user-invocable-only",
+    "ship-local": "user-invocable-only",
+    "steward": "user-invocable-only",
+    "claude-approvals": "user-invocable-only",
+    "eval-builder": "user-invocable-only"
   }
 }

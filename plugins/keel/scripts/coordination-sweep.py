@@ -16,8 +16,9 @@ In the session's repo: the safety refs `refs/keel/backup/<YYYY-MM-DD>-<what>` ol
 `git worktree prune --expire` for the worktrees whose directory has been gone for 14 days.
 
 It prints one line only when it removed something, and one line for each leftover that weighs: the entries past their
-age that only a citation of the open state keeps, from 50 MB, a `queue.md` past ~12 KB, and the linked worktrees that no
-live session carries and nothing touched for a day. An internal failure stays quiet.
+age that only a citation of the open state keeps, from 50 MB, an open-state file past its cap (coordination-state.py
+CAPS), the linked worktrees that no live session carries and nothing touched for a day, and the sessions of this
+checkout that have waited for someone for more than a day. An internal failure stays quiet.
 
 `--close <session> --state <D> [--checkout <repo>] [--sha <sha>...] [--worktree <path>...] [--force-worktree] [--sent]
 [--dry-run]` is the coordinator's close of one front, at once and regardless of age: `logs/<session>/`, the assembled
@@ -197,12 +198,18 @@ def sweep_project(state, live, now, held=None):
 
 
 HELD_BYTES = 50 * 1048576
-QUEUE_CAP_BYTES = 12 * 1024
+OLD_NAMES = {"queue.md": "fila.md", "window.md": "janela.md", "handoff/coordinator.md": "handoff/coordenadora.md"}
+CLOSED_ADVICE = {
+    "queue.md": "it holds only what is open; move the closed diary to queue-archive/",
+    "window.md": "it holds only the resource table; drop the lines of returned resources",
+    "handoff/coordinator.md": "it holds only the decisions in progress, the next step and the live sessions; rewrite it "
+                              "instead of appending",
+}
 
 
 def held_warning(held, root, states=()):
-    """A warning for the heavy entries that only a citation keeps, and for a `queue.md` grown past its cap: a diary
-    left in it keeps citing the logs of closed fronts, and they never expire. `states` are (label, folder) of state
+    """A warning for the heavy entries that only a citation keeps, and for an open-state file past its cap: a diary
+    left in queue.md keeps citing the logs of closed fronts, and they never expire. `states` are (label, folder) of state
     folders outside `root` (the checkout's)."""
     lines = []
     if held:
@@ -217,15 +224,45 @@ def held_warning(held, root, states=()):
         folders = [(project, os.path.join(root, project)) for project in sorted(os.listdir(root))
                    if not os.path.islink(os.path.join(root, project))] + folders
     for label, folder in folders:
-        for name in ("queue.md", "fila.md"):
-            try:
-                size = os.path.getsize(os.path.join(folder, name))
-            except OSError:
-                continue
-            if size > QUEUE_CAP_BYTES:
-                lines.append("keel: {}/{} is {:.0f} KB, past its ~8 KB cap: it holds only what is open; move the "
-                             "closed diary to queue-archive/.".format(label, name, size / 1024))
+        for canonical, cap in coordination_state.CAPS.items():
+            for name in (canonical, OLD_NAMES[canonical]):
+                try:
+                    size = os.path.getsize(os.path.join(folder, native(name)))
+                except OSError:
+                    continue
+                if size > cap:
+                    lines.append("keel: {}/{} is {:.1f} KB, past its {} KB cap: {}.".format(
+                        label, name, size / 1024, cap // 1024, CLOSED_ADVICE[canonical]))
     return "".join(line + "\n" for line in lines)
+
+
+WAITING_DAYS = 1
+WAITING_SHOWN = 5
+
+
+def waiting_sessions(checkout, agents, jobs_root, now):
+    """A line for the background sessions of this checkout that have waited for someone for more than a day."""
+    waiting = []
+    root = coordination_state.canonical(checkout) if checkout else None
+    for agent in agents or []:
+        cwd = agent.get("cwd")
+        if agent.get("kind") == "interactive" or not root or not isinstance(cwd, str) or \
+                not coordination_state.within(cwd, root):
+            continue
+        try:
+            with open(os.path.join(jobs_root, str(agent.get("id")), "state.json"), encoding="utf-8") as handle:
+                job = json.load(handle)
+            since = datetime.datetime.fromisoformat(job["updatedAt"].replace("Z", "+00:00")).timestamp()
+            blocked = "blocked" in (job.get("tempo"), agent.get("state"))
+        except (OSError, ValueError, KeyError, AttributeError, TypeError):
+            continue
+        if blocked and now - since > WAITING_DAYS * DAY:
+            waiting.append("{} ({} days)".format(agent.get("name"), int((now - since) // DAY)))
+    if not waiting:
+        return ""
+    more = " and {} more".format(len(waiting) - WAITING_SHOWN) if len(waiting) > WAITING_SHOWN else ""
+    return ("keel: waiting for someone's answer: {}{}. Tell the user; `/keel:status` shows what each one "
+            "asks.\n").format(", ".join(waiting[:WAITING_SHOWN]), more)
 
 
 ORPHAN_DAYS = 1
@@ -789,6 +826,7 @@ def main(argv=None):
         sys.stdout.write(held_warning(held, root, [(os.path.relpath(f, os.path.dirname(os.path.dirname(f))), f)
                                                   for f in own]))
         sys.stdout.write(orphan_worktrees(cwd, live, now))
+        sys.stdout.write(waiting_sessions(checkout, agents, jobs, now))
         sys.stdout.write(unregistered_changes(cwd, state))
     except Exception:
         pass

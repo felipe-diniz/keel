@@ -48,6 +48,6 @@ closes and leaves it, the file expires. The hook also removes the safety refs ol
 worktrees whose directory has been gone for 14 days. Nobody deletes state by hand.
 
 It also says, one line each, what it keeps that weighs: an entry past its age, from 50 MB, that only a citation keeps (a
-diary left in `queue.md` keeps citing a closed front's logs, and they never expire), a `queue.md` past ~12 KB, and the
-worktrees no live session carries and nothing touched for a day (each costs a whole checkout on disk). Act on each: move
+diary left in `queue.md` keeps citing a closed front's logs, and they never expire), an open-state file past its cap, the sessions waiting
+for someone for more than a day, and the worktrees no live session carries and nothing touched for a day (each costs a whole checkout on disk). Act on each: move
 the closed lines to `queue-archive/`, close the worktree with `--close`.

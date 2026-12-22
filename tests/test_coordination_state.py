@@ -398,7 +398,7 @@ def test_session_start_moves_it_or_warns_once(env, tmp_path):
     assert git(env.repo, "status", "--porcelain").stdout == ""
 
 
-@pytest.mark.parametrize("module", ["coordination-state.py", "coordination-tick.py"])
+@pytest.mark.parametrize("module", ["coordination-state.py", "coordination-watch.py"])
 def test_claude_is_found_as_claude_exe_in_local_bin(env, monkeypatch, module):
     scripts = load_script(module)
     monkeypatch.setattr(scripts.shutil, "which", lambda _: None)
@@ -446,4 +446,4 @@ def test_the_old_link_does_not_repeat_the_queue_warning(env):
     (env.old / "queue.md").write_text("x" * 13_000, encoding="utf-8")
     env.migrate([])
     out = sweep.held_warning([], str(env.old.parent), [(".claude/coordination-local", str(env.new))])
-    assert out.count("past its ~8 KB cap") == 1
+    assert out.count("past its 8 KB cap") == 1

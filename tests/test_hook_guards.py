@@ -69,19 +69,59 @@ def test_gate_denies_a_briefing_without_the_four_lines():
     assert_denied(GATE, agent_call(prompt="Request: x\nScope: y"), "Verified", "Risk")
 
 
+@pytest.mark.parametrize("scope", [
+    "Scope (critical slice and siblings): a.py",
+    "**Escopo (fatia crítica):** a.py",
+    "Escopo crítico: a.py",
+    "## Escopo (crítico)\n- a.py",
+    "Escopo (worktree /w/front, HEAD at 1a2b; see `git diff`). Recorte crítico: a.py",
+    "Escopo (worktree /w/front,\n  diff not committed): a.py",
+])
+def test_gate_accepts_a_qualified_label(scope):
+    """145 of 353 real calls were refused because the label carried a parenthesis (measured 2026-12-22)."""
+    assert_allowed(GATE, agent_call(prompt=BRIEFING.replace("Scope: a.py", scope)))
+
+
+@pytest.mark.parametrize("scope", ["The scope is a.py", "Scope is only what changed in the payment path, see a.py:12",
+                                   "a.py"])
+def test_gate_still_denies_prose_that_only_mentions_the_label(scope):
+    assert_denied(GATE, agent_call(prompt=BRIEFING.replace("Scope: a.py", scope)), "Scope")
+
+
 def test_gate_denies_a_model_or_effort_override():
     assert_denied(GATE, agent_call(model="opus"), "model")
     assert_denied(GATE, agent_call(effort="max"), "effort")
 
 
-def test_gate_asks_on_a_second_pass(tmp_path):
+def second_pass(tmp_path, *after_the_first):
+    """The decision on a second gate call, with `after_the_first` (Bash command, failed?) between the two."""
+    blocks = [{"type": "tool_use", "id": "a1", "name": "Agent",
+               "input": {"subagent_type": "keel:critical-review", "prompt": BRIEFING, "description": "first"}}]
+    for number, (command, failed) in enumerate(after_the_first):
+        blocks.append({"type": "tool_use", "id": f"b{number}", "name": "Bash", "input": {"command": command}})
+        blocks.append({"type": "tool_result", "tool_use_id": f"b{number}", "is_error": failed, "content": "out"})
     transcript = tmp_path / "t.jsonl"
-    first = {"type": "tool_use", "id": "a1", "name": "Agent",
-             "input": {"subagent_type": "keel:critical-review", "prompt": BRIEFING, "description": "first"}}
-    transcript.write_text(json.dumps({"message": {"content": [first]}}) + "\n", encoding="utf-8")
-    payload = dict(agent_call(), transcript_path=str(transcript), tool_use_id="a2")
-    code, decision, _ = run(GATE, payload)
-    assert code == 0 and decision["permissionDecision"] == "ask"
+    transcript.write_text("".join(json.dumps({"message": {"content": [b]}}) + "\n" for b in blocks), encoding="utf-8")
+    code, decision, _ = run(GATE, dict(agent_call(), transcript_path=str(transcript), tool_use_id="a2"))
+    assert code == 0
+    return decision and decision["permissionDecision"]
+
+
+@pytest.mark.parametrize("between", [
+    [],
+    [("git status", False)],
+    [("git commit -m x -- a.py", True)],
+    [("git commit --dry-run", False)],
+    [("git log --grep commit", False)],
+])
+def test_gate_asks_on_a_second_pass(tmp_path, between):
+    assert second_pass(tmp_path, *between) == "ask"
+
+
+@pytest.mark.parametrize("command", ["git commit -m x -- a.py", "cd /w && git -C /w commit -m x",
+                                     "sha=$(git commit-tree $t -p HEAD -m x)"])
+def test_gate_lets_the_next_delivery_through_after_a_commit(tmp_path, command):
+    assert second_pass(tmp_path, (command, False)) is None
 
 
 @pytest.mark.parametrize("raw", MALFORMED)

@@ -5,7 +5,8 @@
    `effort` (the call's parameter beats the frontmatter) and asks the user to confirm any other subagent called
    with `effort: max`.
 1. Denies a call without the minimum briefing: lines `Request:`, `Scope:`, `Verified:` and `Risk:` (the Portuguese
-   `Pedido:`, `Escopo:`, `Verificado:` and `Risco:` count too). The gate is only for critical risk: without `Risk:`
+   `Pedido:`, `Escopo:`, `Verificado:` and `Risco:` count too, and so does a qualified label such as
+   `Scope (critical slice):`). The gate is only for critical risk: without `Risk:`
    there is nothing for it to review. Without an explicit scope the gate rederives everything from the whole tree,
    which often holds other sessions' work, and redoes what was already verified: the review's biggest cost. The
    denial goes back to the model with the briefing template, without involving the user.
@@ -13,6 +14,7 @@
    failed, were denied or were interrupted):
    - none: the normal flow goes on;
    - one, and the prompt opens with `RE-REVIEW P0` (or `RE-REVISÃO P0`): goes on (a re-review marked by the report);
+   - a `git commit` succeeded after the last pass: goes on (a new delivery, with its own commit and its own pass);
    - any other case: asks the user to confirm (a headless session denies).
 Any read failure lets the call through: the hook is a cost guard and must not block the work.
 """
@@ -41,6 +43,12 @@ TEMPLATE = (
     "Verified: <what already ran and the result; whether the environment is up>\n"
     "Risk: <critical domains touched and the invariants at stake>"
 )
+# What may stand between a label and its colon: up to four words, or a parenthesis (it may wrap) and the rest of its line.
+QUALIFIER = (r"(?:[^\S\n]*[^\s:(]+){0,4}[^\S\n]*"
+             r"(?:\((?:[^\n]*?|[^)]{0,400})\)[^:\n]{0,120})?[*_]*[^\S\n]*(?::|$)")
+# `git [global options] commit|commit-tree`: the subcommand, not the word in another command's arguments.
+GIT_COMMIT = re.compile(r"\bgit(?:\s+(?:-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|--?[\w-]+(?:=\S+)?))*"
+                        r"\s+(?:commit|commit-tree)\b(?![^\n|;&]*--dry-run)")
 FAILED_RESULT_MARKERS = (
     "doesn't want to proceed",
     "was rejected",
@@ -61,8 +69,7 @@ def missing_labels(prompt):
     folded = fold(prompt)
     missing = []
     for label, aliases in REQUIRED:
-        pattern = r"(?m)^[\s>#*_\-]*(?:%s)\b[*_]*\s*(?::|$)" % "|".join(aliases)
-        if not re.search(pattern, folded):
+        if not re.search(r"(?m)^[\s>#*_\-]*(?:" + "|".join(aliases) + r")\b" + QUALIFIER, folded):
             missing.append(label)
     return missing
 
@@ -82,7 +89,9 @@ def result_text(block):
 
 
 def previous_reviews(transcript_path, current_id, current_input):
+    """(descriptions of the passes that ran, whether a commit succeeded after the last of them)."""
     calls = {}
+    order = []
     failed = set()
     skipped_current = False
     with open(transcript_path, encoding="utf-8") as transcript:
@@ -115,13 +124,19 @@ def previous_reviews(transcript_path, current_id, current_input):
                     if tool_input.get("model") or tool_input.get("effort"):
                         continue
                     calls[block_id] = tool_input.get("description", "")
+                    order.append(("review", block_id))
+                elif block.get("type") == "tool_use" and block.get("name") == "Bash":
+                    if GIT_COMMIT.search(str((block.get("input") or {}).get("command") or "")):
+                        order.append(("commit", block.get("id")))
                 elif block.get("type") == "tool_result":
                     text = result_text(block).lower()
                     # Denials and interruptions come back short; a gate report is long and may quote the same words.
                     rejected = len(text) < 600 and any(marker in text for marker in FAILED_RESULT_MARKERS)
                     if block.get("is_error") or rejected:
                         failed.add(block.get("tool_use_id"))
-    return [description for block_id, description in calls.items() if block_id not in failed]
+    done = [kind for kind, block_id in order if block_id not in failed]
+    return ([description for block_id, description in calls.items() if block_id not in failed],
+            bool(done) and done[-1] == "commit")
 
 
 def emit(decision, reason):
@@ -169,8 +184,8 @@ def main():
     transcript_path = payload.get("transcript_path")
     if not transcript_path:
         return
-    previous = previous_reviews(transcript_path, payload.get("tool_use_id"), tool_input)
-    if not previous:
+    previous, committed_since = previous_reviews(transcript_path, payload.get("tool_use_id"), tool_input)
+    if not previous or committed_since:
         return
     if len(previous) == 1 and is_marked_rereview(prompt):
         return

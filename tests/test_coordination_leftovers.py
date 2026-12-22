@@ -1,5 +1,7 @@
 """The session-start sweep says what it keeps that weighs: a worktree no live session uses, a heavy log kept only
 because the open state cites it, and a `queue.md` grown past its cap."""
+import datetime
+import json
 import os
 import subprocess
 import time
@@ -93,3 +95,41 @@ def test_a_queue_past_its_cap_is_reported(tmp_path):
 def test_a_short_queue_and_nothing_held_is_quiet(tmp_path):
     root, _ = state_with(tmp_path, "- open: one item\n")
     assert sweep.held_warning([], str(root)) == ""
+
+
+@pytest.mark.parametrize("name,size,warned", [
+    ("queue.md", 8 * 1024 + 1, True), ("queue.md", 8 * 1024, False),
+    ("window.md", 3000, True), ("handoff/coordinator.md", 5000, True), ("handoff/coordinator.md", 4000, False),
+])
+def test_each_open_state_file_has_its_cap(tmp_path, name, size, warned):
+    root, state = state_with(tmp_path, "- open: one item\n")
+    path = state.joinpath(*name.split("/"))
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("x" * size, encoding="utf-8")
+    assert (name in sweep.held_warning([], str(root))) is warned
+
+
+def waiting_job(tmp_path, tempo, days):
+    folder = tmp_path / "jobs" / "a1"
+    folder.mkdir(parents=True)
+    since = datetime.datetime.fromtimestamp(time.time() - days * 86400, datetime.timezone.utc)
+    (folder / "state.json").write_text(json.dumps({"tempo": tempo, "updatedAt": since.isoformat()}), encoding="utf-8")
+
+
+@pytest.mark.parametrize("tempo,days,inside,warned", [
+    ("blocked", 3, True, True), ("blocked", 0.5, True, False), ("idle", 3, True, False), ("blocked", 3, False, False),
+])
+def test_a_session_waiting_for_more_than_a_day_is_said(tmp_path, tempo, days, inside, warned):
+    checkout = tmp_path / "repo"
+    waiting_job(tmp_path, tempo, days)
+    cwd = checkout / ".claude" / "worktrees" / "pfx-a" if inside else tmp_path / "elsewhere"
+    agents = [{"id": "a1", "name": "pfx-a", "kind": "background", "state": "working", "cwd": str(cwd)}]
+    out = sweep.waiting_sessions(str(checkout), agents, str(tmp_path / "jobs"), time.time())
+    assert ("pfx-a (3 days)" in out) is warned
+    assert bool(out) is warned
+
+
+def test_no_session_list_or_no_job_state_is_quiet(tmp_path):
+    agents = [{"id": "gone", "name": "pfx-a", "kind": "background", "state": "blocked", "cwd": str(tmp_path)}]
+    assert sweep.waiting_sessions(str(tmp_path), None, str(tmp_path), time.time()) == ""
+    assert sweep.waiting_sessions(str(tmp_path), agents, str(tmp_path / "jobs"), time.time()) == ""
