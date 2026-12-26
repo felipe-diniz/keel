@@ -117,7 +117,9 @@ def waiting_job(tmp_path, tempo, days):
 
 
 @pytest.mark.parametrize("tempo,days,inside,warned", [
-    ("blocked", 3, True, True), ("blocked", 0.5, True, False), ("idle", 3, True, False), ("blocked", 3, False, False),
+    # 3.5, not 3: at the exact edge a coarse clock (Windows) reads 2 days
+    ("blocked", 3.5, True, True), ("blocked", 0.5, True, False), ("idle", 3.5, True, False),
+    ("blocked", 3.5, False, False),
 ])
 def test_a_session_waiting_for_more_than_a_day_is_said(tmp_path, tempo, days, inside, warned):
     checkout = tmp_path / "repo"
