@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.12.0 - 2026-12-26
+
+- **`human-text`, clear text that sounds like a person wrote it.** A new skill for anything people read or hear, in pt-BR and English: interface, errors, guides, release notes, messages, posts, scripts, narration, dialogue, stories and game text. It asks first whether the line is clear at first read (who, what, with what, to whom), and only then looks at the voice, with a catalogue of machine-writing habits marked strong or "weak alone". It came from two project skills, a game's and a video channel's, with what was theirs left out. Children's text is a reference of its own: age bands, one action per instruction, no shame, nothing that pushes a child to buy, and the ECA Digital articles that touch the text. The band sizes are house starting points and the skill says so.
+- **`text-check.py`** finds the mechanical part (dash, "este" for "esse", essay connectors, chat leftovers, "not X, it's Y"), with `--children` for buying pressure and long sentences. It reports and never edits.
+- The total cap of the skill descriptions goes from 4,400 to 4,900 characters for the tenth skill.
+
 ## 3.11.2 - 2026-12-22
 
 - **The `rm` fix of 3.11.1 reaches fronts opened by a coordinator that has not reloaded.** The hook knew a front by a variable in keel's launch profile, and a coordinator open since before the update goes on launching with the old profile, so its new fronts still stopped on the prompt. The hook now knows a background session by `CLAUDE_JOB_DIR`, which Claude Code itself sets. Tested with a real `--bg` session launched with the 3.11.0 profile. A front already running keeps the hooks it started with: stop it and resume it to get this one.

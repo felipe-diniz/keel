@@ -84,6 +84,7 @@ Install it and start working. There is no setup step.
 | Skill | `/keel:security` | Defensive security for the team's own systems, four modes. Respond: the order after an intrusion (evidence, contain, scope, close, rotate, remove persistence, restore), with production changes proposed as exact steps for a person to approve. Hunt: 14 patterns with signal, fix and test (authentication, authorization, injection, SSRF, upload, sign-in, limits, money flows, CI, desktop clients). Detect: automated attacks in exported logs. Harden: any host, with files for servers (VPS, virtual machine, Docker, Windows), AWS and Google Cloud. No exploits, no attacks. Isolation and personal data stay with `lgpd`, the browser side with `web-platform`. |
 | Skill | `/keel:clean-code` | Clean code with numbers, equal in every project: one responsibility per file, new files up to 1,000 lines with a ratchet for existing ones, CRAP < 10, structural duplication >= 0.8 removed or justified, behavior tests and mutants killed, refactoring with behavior pinned. Measures with Robert C. Martin's crapper, dryer and mutator, pinned by SHA, hash-checked and run without network. A project's own architecture skill wins where more specific. |
 | Skill | `/keel:showcase` | Marketing and release-note media from the project's real screens with seed data: vertical Reel 1080x1920, landscape release video 1920x1080 with WebVTT, post art, carousel and covers, kinetic or word-timed captions, optional ElevenLabs narration and music (a music file works without a key), and the copy method for social posts and release notes with the WhatsApp message. Configured per project in `.claude/showcase.json`; the owner publishes. |
+| Skill | `/keel:human-text` | Text people read or hear, clear at first read and sounding like a person wrote it, in pt-BR and English: interface, errors, guides, release notes, messages, posts, scripts, narration, dialogue, stories and game text. The plain-words test, what to leave unexplained, a catalogue of machine-writing habits with bad and good examples, how to review a batch, and text for children by age band (what never to say to a child, and the ECA Digital articles that touch the text). `text-check.py` finds the mechanical part. The goal is the reader, not an AI detector. A project's own text skill wins. |
 | Command | `/keel:migrate` | Removes an old manual install and the plugin under its old name (see below). |
 | Command | `/keel:auto-update` | Turns keel's background auto-update on or off, or shows where it stands. A hook turns it on at the first session after the install. |
 | Command | `/keel:status` | Shows where the coordinated sessions of this project stand (`--all`: every project): what waits for you and since when, what is running, what stopped with work open and why. Read-only. |
@@ -357,6 +358,7 @@ plugins/keel/
     clean-code-tools.py, .json        pins, install, integrity checks and the network sandbox
     clean-code-shim.py                runs inside the tools' environment
     clean-code-requirements.txt       hash-pinned dependencies of the tools
+    text-check.py                     the mechanical text habits (human-text skill)
   rules.md                            what goes into context at session start
   skills/coordinate-sessions/         skill, templates and references
   skills/web-craft/                   public-site skill: core and references (stack, proactive, design, copy, motion, three, performance, verification)
@@ -367,6 +369,7 @@ plugins/keel/
   skills/security/                    defensive security skill: core and references (respond, hunt, detect, harden, harden-server, harden-aws, harden-gcp)
   skills/clean-code/                  clean-code skill: core and references (size, measure, refactor, tools)
   skills/showcase/                    media skill: core, references (setup, config, capture, storyboard, audio, social-post, release-notes) and scripts (doctor, capture, compose, audio, art)
+  skills/human-text/                  text skill: core and references (patterns, genres, stories, children, sources)
   output-styles/direct.md             response style
   commands/migrate.md                 /keel:migrate
   commands/memory.md                  /keel:memory

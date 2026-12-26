@@ -2,7 +2,7 @@
 
 Read when you write or review text inside a product screen: labels, buttons, errors, empty states, confirmations, toasts, e-mails, consent text or translation keys.
 
-Marketing text (headlines, CTAs, proof) is in [web-craft copy.md](../../web-craft/references/copy.md). The hard rules there apply here too: no em or en dash in UI text, never invent a fact.
+Clarity, voice, translation and text for children are in the [human-text skill](../../human-text/SKILL.md). Marketing text (headlines, CTAs, proof) is in [web-craft copy.md](../../web-craft/references/copy.md). The hard rules there apply here too: no em or en dash in UI text, never invent a fact.
 
 ## Words
 
